@@ -14,6 +14,9 @@ serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+
 [dev-dependencies]
 flate2.workspace = true
 regex-lite.workspace = true
