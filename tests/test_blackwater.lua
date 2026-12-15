@@ -413,18 +413,71 @@ return function(T)
     local client = start(priceData())
     client:openAuctioneer(nil)
     client:scan(SCAN)
-    local options = client.env.Auctionator.Config.Options
-    local off = { change = function(auctionator) auctionator.Config.Set(options.NO_PRICE_DATABASE, true) end }
+    client:logout()
+    local before = Client.copy(client.env.IMPORTATOR_SAVED)
+    local function set(auctionator, value) auctionator.Config.Set(auctionator.Config.Options.NO_PRICE_DATABASE, value) end
+    local off = { change = function(auctionator) set(auctionator, true) end }
+    off.after = client
     local API
-    client, API = relog(client, priceData(), off)
+    client, API = start(priceData(), off)
     equal(price(API, 2589), 19)
     client:openAuctioneer(nil)
     equal(price(API, 2589), 25)
     client:scan({ ["4"] = { 7, 1 } })
     equal(price(API, 4), 7)
+    set(client.env.Auctionator, false) -- Auctionator only looks at this when it starts
     client:logout()
-    equal(client.env.IMPORTATOR_SAVED, nil)
+    equal(client.env.IMPORTATOR_SAVED, before, "another character may still record")
     equal(client.chat, {})
+  end)
+
+  test("Blackwater: turning price recording off while playing leaves the saved file alone", function()
+    local client = start(priceData())
+    client:openAuctioneer(nil)
+    client:scan(SCAN)
+    client = relog(client, priceData())
+    local before = Client.copy(client.env.IMPORTATOR_SAVED)
+    client:openAuctioneer(nil)
+    client:scan({ ["4"] = { 99, 1 } })
+    local auctionator = client.env.Auctionator -- what /auctionator nopricedb does
+    auctionator.Config.Set(auctionator.Config.Options.NO_PRICE_DATABASE, true)
+    client.env.AUCTIONATOR_PRICE_DATABASE = nil
+    auctionator.Variables.InitializeDatabase()
+    equal(price(auctionator.API.v1, 4), nil)
+    client:logout()
+    equal(client.env.IMPORTATOR_SAVED, before)
+  end)
+
+  -- Auctionator does this in its selling tab when the first auction has no buyout and no bids.
+  test("Blackwater: a price that isn't there doesn't damage what was scanned before", function()
+    local client, API, database = start(priceData())
+    client:openAuctioneer(nil)
+    client:scan(SCAN)
+    database:SetPrice("4", nil)
+    database:SetPrice("5", nil)
+    equal(price(API, 4), 7)
+    client, API = relog(client, priceData())
+    client:openAuctioneer(nil)
+    equal({ price(API, 4), price(API, 5), price(API, 2589) }, { 7, nil, 27 })
+  end)
+
+  test("Blackwater: a row without a price in Auctionator's table doesn't stop Importator", function()
+    local function play(client)
+      client:openAuctioneer("Horde")
+      client:scan({ ["2997"] = { 850, 1 } })
+      for _, key in ipairs({ "2589", "2997", "5" }) do
+        equal(pcall(client.env.Auctionator.Database.SetPrice, client.env.Auctionator.Database, key, nil), false)
+      end
+    end
+    local with, without = start(priceData()), start(false)
+    play(with)
+    play(without)
+    equal(with:savedTable(), without:savedTable())
+    equal(with:savedTable()["2997"].m, nil)
+    local client, API = relog(with, priceData())
+    equal(client.chat, {})
+    equal(price(API, 2589), 19)
+    equal({ price(API, 2997), price(API, 5) }, {})
   end)
 
   test("Blackwater: own scans survive Auctionator rebuilding its database, also with the window open", function()

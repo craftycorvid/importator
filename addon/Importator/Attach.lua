@@ -14,6 +14,7 @@ local reading, recording = "faction", "faction"
 
 local hasTooltips = false -- whether the tooltips are hooked, which happens once
 local own    -- what the player scanned, by market, for as long as the game runs
+local isSaving = false -- whether own belongs in the saved file
 local houses -- the snapshots, kept for when Auctionator starts over
 
 local function Need(found, what)
@@ -38,11 +39,6 @@ local function CheckAuctionator()
   Need(type(bus) == "table" and type(bus.Fire) == "function" and type(bus.RegisterSource) == "function", "event system")
   Need(type(scan) == "table" and type(scan.Events) == "table" and scan.Events.PricesProcessed, "event system")
   Need(ns.CanDrawTooltips(), "tooltip code")
-end
-
--- Auctionator's command for this empties its database and stops saving it.
-local function IsRecordingOff()
-  return Auctionator.Config.Get(Auctionator.Config.Options.NO_PRICE_DATABASE)
 end
 
 -- Runs one of Auctionator's functions on a different price table.
@@ -90,10 +86,15 @@ local function Attach()
       problem = home
     end
   end
-  if IsRecordingOff() then
+  if Auctionator.Config.Get(Auctionator.Config.Options.NO_PRICE_DATABASE) then
+    -- The player has turned recording off, so Auctionator starts empty and saves
+    -- nothing. The saved file stays as it is, because the setting can belong to
+    -- this character alone.
     own = { faction = { times = {} }, blackwater = { prices = {}, times = {} } }
-  elseif not own then
+    isSaving = false
+  elseif not isSaving then
     own = { faction = ns.LoadHouse(place .. faction), blackwater = ns.LoadHouse(place .. "Blackwater") }
+    isSaving = true
   end
   own.faction.name, own.blackwater.name = place .. faction, place .. "Blackwater"
 
@@ -110,11 +111,14 @@ local function Attach()
   database.db = markets[reading].merged
   Auctionator.EventBus:RegisterSource(ns, "Importator")
 
-  function database:SetPrice(key, ...)
+  function database:SetPrice(key, price, ...)
     local market = found[recording]
-    CallOn(market.saved, setPrice, self, key, ...)
+    if market == found.blackwater and type(price) ~= "number" then
+      return -- Auctionator would remove the old price and then fail
+    end
+    CallOn(market.saved, setPrice, self, key, price, ...)
     if market.merged ~= market.saved then
-      CallOn(market.merged, setPrice, self, key, ...)
+      CallOn(market.merged, setPrice, self, key, price, ...)
     end
     market.times[key] = time()
   end
@@ -158,9 +162,7 @@ events:SetScript("OnEvent", function(_, event, window)
     -- Auctionator saves its own table, not its database object's. This keeps our
     -- prices out of the saved file even if that changes.
     Auctionator.Database.db = markets.faction.saved
-    if IsRecordingOff() then
-      IMPORTATOR_SAVED = nil
-    else
+    if isSaving then
       ns.SaveHouse(own.faction.name, { prices = {}, times = own.faction.times })
       ns.SaveHouse(own.blackwater.name, own.blackwater)
     end

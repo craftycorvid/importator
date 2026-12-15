@@ -97,6 +97,12 @@ return function(T)
     equal(merge(saved, items)["gr:15231:11"].m, 41000)
   end)
 
+  test("merge: a saved row without a price gets the snapshot's, however old that is", function()
+    local merged = merge({ ["2589"] = { l = {}, h = { ["2540"] = 120 }, a = {} } }, { [2589] = { 98, 2535 } })
+    equal(merged["2589"].m, 98)
+    equal(merged["2589"].h, { ["2540"] = 120, ["2535"] = 98 })
+  end)
+
   test("merge: a time without a saved price changes nothing", function()
     equal(merge({}, { [2589] = { 98, 2540 } }, { times = { ["2589"] = NOW, ["4"] = NOW } }), merge({}, { [2589] = { 98, 2540 } }))
   end)
@@ -202,7 +208,8 @@ return function(T)
     local ns = {}
     Client.new(T.auctionator):load(T.repo .. "/addon/Importator/Merge.lua", "Importator", ns)
     equal(ns.IsKnownLayout({ version = 2, suffixes = true, ["2592"] = { m = 5, l = {}, h = {} } }), true)
-    for _, row in ipairs({ "packed text", { 98, 2540 }, { m = 5, l = {} } }) do
+    equal(ns.IsKnownLayout({ ["2592"] = { l = {}, h = {} } }), true) -- Auctionator can lose a price
+    for _, row in ipairs({ "packed text", { 98, 2540 }, { m = 5, l = {} }, { m = "5", l = {}, h = {} } }) do
       equal(ns.IsKnownLayout({ ["2592"] = row }), false)
     end
   end)

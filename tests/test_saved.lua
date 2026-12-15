@@ -90,6 +90,16 @@ return function(T)
     equal(ns.LoadHouse("US PvP Horde"), EMPTY)
   end)
 
+  test("saved: one bad row or time costs only itself", function()
+    local ns, client = open(nil)
+    local pack = function(value) return client.env.C_EncodingUtil.SerializeCBOR(value) end
+    client.env.IMPORTATOR_SAVED = { format = 1, houses = { ["US PvP Blackwater"] = {
+      prices = { pack({ ["1"] = row(5), ["2"] = { l = {}, h = {}, a = {} } }), "garbage", pack({ ["3"] = row(6) }) },
+      times = { pack({ ["1"] = NOW, ["2"] = "noon" }) },
+    } } }
+    equal(ns.LoadHouse("US PvP Blackwater"), { prices = { ["1"] = row(5), ["3"] = row(6) }, times = { ["1"] = NOW } })
+  end)
+
   test("saved: times that no longer matter are dropped", function()
     local ns = open(nil)
     local function tidy(times, snapshot)

@@ -34,13 +34,15 @@ local function Pack(entries)
   return parts
 end
 
--- Raises an error for anything that Pack didn't write.
+-- Skips whatever can't be read or isn't valid.
 local function Unpack(parts, isValid)
   local entries = {}
-  for _, part in ipairs(parts) do
-    for key, value in pairs(C_EncodingUtil.DeserializeCBOR(part)) do
-      assert(type(key) == "string" and isValid(value))
-      entries[key] = value
+  for _, part in ipairs(type(parts) == "table" and parts or {}) do
+    local ok, read = pcall(C_EncodingUtil.DeserializeCBOR, part)
+    for key, value in pairs(ok and type(read) == "table" and read or {}) do
+      if type(key) == "string" and isValid(value) then
+        entries[key] = value
+      end
     end
   end
   return entries
@@ -59,23 +61,20 @@ local function IsDays(days)
 end
 
 local function IsOwnRow(row)
-  return ns.IsRow(row) and IsDays(row.l) and IsDays(row.h) and IsDays(row.a)
+  return type(row) == "table" and type(row.m) == "number" and IsDays(row.l) and IsDays(row.h) and IsDays(row.a)
 end
 
 local function IsTime(value)
   return type(value) == "number"
 end
 
--- Returns a house's own prices and scan times. Whatever can't be read is empty.
+-- Returns a house's own prices and scan times, as far as they can be read.
 function ns.LoadHouse(name)
   local packed = Houses()[name]
-  local function Load(field, isValid)
-    local ok, entries = pcall(function()
-      return Unpack(packed[field], isValid)
-    end)
-    return ok and entries or {}
+  if type(packed) ~= "table" then
+    packed = {}
   end
-  return { prices = Load("prices", IsOwnRow), times = Load("times", IsTime) }
+  return { prices = Unpack(packed.prices, IsOwnRow), times = Unpack(packed.times, IsTime) }
 end
 
 function ns.SaveHouse(name, entry)

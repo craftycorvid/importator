@@ -7,9 +7,10 @@ local MAX_DAYS = 30 -- Blizzard's API terms allow keeping its data for 30 days
 
 -- Auctionator keeps one row per item: m is the current price, and l, h and a
 -- are the lowest price, highest price and largest quantity by day number (as
--- text). It leaves l out when it equals h.
-function ns.IsRow(row)
-  return type(row) == "table" and type(row.m) == "number" and type(row.h) == "table"
+-- text). It leaves l out when it equals h. m can be missing: Auctionator's
+-- selling tab records an auction without a buyout or a bid as no price.
+local function IsRow(row)
+  return type(row) == "table" and type(row.h) == "table" and (row.m == nil or type(row.m) == "number")
 end
 
 -- Auctionator also keeps a few notes of its own in the table, which are neither
@@ -17,7 +18,7 @@ end
 function ns.IsKnownLayout(saved)
   for _, row in pairs(saved) do
     local kind = type(row)
-    if (kind == "table" or kind == "string") and not ns.IsRow(row) then
+    if (kind == "table" or kind == "string") and not IsRow(row) then
       return false
     end
   end
@@ -84,7 +85,7 @@ local function MergeRow(own, isNewer, item, shift, oldest)
 
   -- isNewer goes first: Auctionator files a scan after midnight under the day
   -- the player logged in.
-  if not (own and isNewer) and lastDay >= scanned then
+  if not row.m or not isNewer and lastDay >= scanned then
     row.m = price
   end
   return row
