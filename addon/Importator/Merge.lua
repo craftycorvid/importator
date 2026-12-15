@@ -8,7 +8,7 @@ local MAX_DAYS = 30 -- Blizzard's API terms allow keeping its data for 30 days
 -- Auctionator keeps one row per item: m is the current price, and l, h and a
 -- are the lowest price, highest price and largest quantity by day number (as
 -- text). It leaves l out when it equals h.
-local function IsRow(row)
+function ns.IsRow(row)
   return type(row) == "table" and type(row.m) == "number" and type(row.h) == "table"
 end
 
@@ -107,7 +107,7 @@ function ns.Merge(saved, house, auctionator, now, times)
   local merged = {}
   for key, row in pairs(saved) do
     local kind = type(row)
-    if (kind == "table" or kind == "string") and not IsRow(row) then
+    if (kind == "table" or kind == "string") and not ns.IsRow(row) then
       error("Auctionator's price table has an unknown layout", 0)
     end
     merged[key] = row
