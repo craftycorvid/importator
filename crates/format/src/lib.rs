@@ -302,9 +302,9 @@ mod tests {
     #[test]
     fn keys_accept_only_an_item_or_an_item_and_a_bonus() {
         assert_eq!("2589".parse(), Ok(Key::plain(2589)));
-        assert_eq!("15231:12729".parse(), Ok(Key::suffixed(15231, 12729)));
+        assert_eq!("15231:12721".parse(), Ok(Key::suffixed(15231, 12721)));
         assert_eq!(Key::plain(2589).to_string(), "2589");
-        assert_eq!(Key::suffixed(15231, 12729).to_string(), "15231:12729");
+        assert_eq!(Key::suffixed(15231, 12721).to_string(), "15231:12721");
         for bad in [
             "",
             "0",
@@ -370,13 +370,13 @@ mod tests {
                         Key::plain(2589),
                         Price { price: 98, day: 2540, today: Some(Daily { low: 95, high: 110, quantity: 340 }) },
                     ),
-                    (Key::suffixed(15231, 12729), Price { price: 41000, day: 2540, today: None }),
+                    (Key::suffixed(15231, 12721), Price { price: 41000, day: 2540, today: None }),
                     (Key::plain(19726), Price { price: 51000, day: 2535, today: None }),
                 ]),
             },
             concat!(
                 r#"{"format":1,"region":"US","id":113,"snapshot":1797344986,"day":2540,"items":{"#,
-                r#""2589":[98,2540,95,110,340],"15231:12729":[41000,2540],"19726":[51000,2535]}}"#
+                r#""2589":[98,2540,95,110,340],"15231:12721":[41000,2540],"19726":[51000,2535]}}"#
             ),
         );
     }

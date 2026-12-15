@@ -82,7 +82,7 @@ The hash is taken from the file's contents. A file is therefore never changed af
 { "format": 1, "region": "US", "id": 113, "snapshot": 1797344986, "day": 2540, "items": {
   "2589": [98, 2540, 95, 110, 340],
   "19726": [51000, 2535],
-  "15231:12729": [41000, 2540] } }
+  "15231:12721": [41000, 2540] } }
 
 // history: plain items, newest first, starting on "day"; null is a day the item was not seen
 { "format": 1, "region": "US", "id": 113, "day": 2539, "items": {
