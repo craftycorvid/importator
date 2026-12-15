@@ -51,7 +51,9 @@ It never contains snapshot prices. A scan time is dropped once a newer snapshot 
 
 Each entry is stored as packed text, as Auctionator does with its own prices, because the game can't load a saved file with too many different values in it.
 
-If the file isn't in the expected form, Importator starts a new one. If the player has turned off Auctionator's price recording, Importator doesn't save anything either.
+If the file isn't in the expected form, Importator starts a new one. A single unreadable entry costs only itself. If the player has turned off Auctionator's price recording, Importator doesn't save anything either and leaves the file as it is, because that setting can belong to one character while the file belongs to all of them.
+
+Auctionator's selling tab can record "no price" for an auction without a buyout or a bid, which removes the item's saved price. At Blackwater, Importator ignores such a record. In the faction's table it changes nothing Auctionator does, and the item gets the snapshot's price.
 
 ### Merge rules
 
@@ -121,7 +123,7 @@ Importator no longer supports running beside this addon. It is little used, and 
 10. The average, age and disenchant lines and the total for a letter show the faction's values at a Blackwater auctioneer.
 11. With no data, outdated data or data for the faction only, scans at Blackwater still stay out of the saved table, and nothing is printed.
 12. With each part of Auctionator that Importator needs removed in turn, it prints one chat line, and prices, tooltips and saved data are as if Importator were absent.
-13. A damaged `IMPORTATOR_SAVED` is replaced without an error. With price recording turned off in Auctionator, nothing is saved.
+13. A damaged `IMPORTATOR_SAVED` is replaced without an error, and a single bad entry doesn't cost the others. With price recording turned off in Auctionator, nothing is saved and the file stays as it is. A row without a price in Auctionator's table doesn't stop Importator.
 14. All earlier addon tests still pass, apart from the BlackwaterForever test and the rules this spec changes.
 
 **In the game, with BlackwaterForever turned off**
