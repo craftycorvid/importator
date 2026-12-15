@@ -3,8 +3,7 @@
 
 use crate::store::{Entry, KEEP_DAYS, Store};
 use crate::{Market, Result};
-use importator_format::{Current, FORMAT, History, Manifest, ManifestHouse, Price, SOURCE, day};
-use sha2::{Digest, Sha256};
+use importator_format::{Current, FORMAT, FileKind, History, Manifest, ManifestHouse, Price, SOURCE, day};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
@@ -40,11 +39,11 @@ pub fn publish(store: &mut Store, folder: &Path, now: u64, checkpoint: Checkpoin
             new.push((market, None));
             continue;
         };
-        let home = format!("{}/{}", market.region.to_string().to_lowercase(), market.house.id);
-        let current = NewFile::new(format!("{home}/current"), &current)?;
-        let history = NewFile::new(format!("{home}/history"), &history)?;
+        let current = NewFile::new(market, FileKind::Current, &current)?;
+        let history = NewFile::new(market, FileKind::History, &history)?;
         store.note_files(&[&current.path, &history.path], now)?;
-        fs::create_dir_all(folder.join(&home))?;
+        let home = folder.join(&current.path).parent().expect("every house has a folder").to_path_buf();
+        fs::create_dir_all(&home)?;
         for file in [&current, &history] {
             checkpoint()?;
             let path = folder.join(&file.path);
@@ -52,7 +51,7 @@ pub fn publish(store: &mut Store, folder: &Path, now: u64, checkpoint: Checkpoin
                 replace(&path, &file.bytes, checkpoint)?;
             }
         }
-        sync_folder(&folder.join(&home))?;
+        sync_folder(&home)?;
         new.push((market, Some(Entry { snapshot, current: current.path, history: history.path })));
     }
 
@@ -143,11 +142,9 @@ struct NewFile {
 }
 
 impl NewFile {
-    /// Named after its contents, so a published file never changes.
-    fn new(prefix: String, contents: &impl serde::Serialize) -> Result<Self> {
+    fn new(market: Market, kind: FileKind, contents: &impl serde::Serialize) -> Result<Self> {
         let bytes = serde_json::to_vec(contents)?;
-        let hash: String = Sha256::digest(&bytes).iter().take(8).map(|byte| format!("{byte:02x}")).collect();
-        Ok(NewFile { path: format!("{prefix}-{hash}.json"), bytes })
+        Ok(NewFile { path: kind.path(market.region, market.house.id, &bytes), bytes })
     }
 }
 

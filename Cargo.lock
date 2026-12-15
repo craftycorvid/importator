@@ -436,6 +436,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -448,9 +449,18 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
  "ureq",
+]
+
+[[package]]
+name = "importer-tray"
+version = "0.1.0"
+dependencies = [
+ "importator-format",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

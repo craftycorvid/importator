@@ -4,6 +4,7 @@
 use serde::de::{Error, SeqAccess, Visitor};
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
@@ -91,6 +92,41 @@ pub const HOUSES: [House; 15] = [
     house(124, Ruleset::RpPvP, Faction::Horde),
     house(125, Ruleset::RpPvP, Faction::Blackwater),
 ];
+
+/// The two files of a house.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Current,
+    History,
+}
+
+const HASH_LENGTH: usize = 16;
+
+impl FileKind {
+    fn prefix(self, region: Region, house: u32) -> String {
+        let region = region.to_string().to_lowercase();
+        let kind = match self {
+            FileKind::Current => "current",
+            FileKind::History => "history",
+        };
+        format!("{region}/{house}/{kind}-")
+    }
+
+    /// Where a file with these contents is published. The name depends on the contents, so a
+    /// published file never changes.
+    pub fn path(self, region: Region, house: u32, contents: &[u8]) -> String {
+        let digest = Sha256::digest(contents);
+        let hash: String = digest.iter().take(HASH_LENGTH / 2).map(|byte| format!("{byte:02x}")).collect();
+        format!("{}{hash}.json", self.prefix(region, house))
+    }
+
+    /// Whether `path` is one that this kind of file of this house could have.
+    pub fn is_path(self, region: Region, house: u32, path: &str) -> bool {
+        path.strip_prefix(&self.prefix(region, house)).and_then(|rest| rest.strip_suffix(".json")).is_some_and(|hash| {
+            hash.len() == HASH_LENGTH && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    }
+}
 
 /// What a price belongs to: an item, or one suffix of an item ("of the Monkey").
 /// Written as `item` or `item:bonus`.
@@ -349,6 +385,38 @@ mod tests {
             "1]=os",
         ] {
             assert!(bad.parse::<Key>().is_err(), "accepted {bad:?}");
+        }
+    }
+
+    #[test]
+    fn file_names_depend_on_the_house_and_the_contents() {
+        let path = FileKind::Current.path(Region::Us, 113, b"{}");
+        assert_eq!(path, "us/113/current-44136fa355b3678a.json");
+        assert_eq!(FileKind::History.path(Region::Eu, 110, b"{}"), "eu/110/history-44136fa355b3678a.json");
+        assert!(FileKind::Current.is_path(Region::Us, 113, &path));
+        assert!(!FileKind::History.is_path(Region::Us, 113, &path));
+        assert!(!FileKind::Current.is_path(Region::Eu, 113, &path));
+        assert!(!FileKind::Current.is_path(Region::Us, 11, &path));
+    }
+
+    #[test]
+    fn file_names_that_lead_elsewhere_are_refused() {
+        for bad in [
+            "",
+            "us/113/current-.json",
+            "us/113/current-44136fa355b3678.json",
+            "us/113/current-44136fa355b3678a0.json",
+            "us/113/current-44136FA355B3678A.json",
+            "us/113/current-44136fa355b3678a.json?x",
+            "us/113/current-44136fa355b3678a",
+            "us/113/current-../../../../etc/pw.json",
+            "/us/113/current-44136fa355b3678a.json",
+            "./us/113/current-44136fa355b3678a.json",
+            "../us/113/current-44136fa355b3678a.json",
+            "https://example.com/us/113/current-44136fa355b3678a.json",
+            "us/113/current-44136fa355b3678\u{e4}.json",
+        ] {
+            assert!(!FileKind::Current.is_path(Region::Us, 113, bad), "accepted {bad:?}");
         }
     }
 

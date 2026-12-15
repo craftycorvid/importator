@@ -1,0 +1,16 @@
+[package]
+name = "importer-tray"
+description = "Keeps Auctionator's prices up to date in WoW: Forever"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+importator-format = { path = "../format" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

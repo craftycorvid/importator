@@ -64,7 +64,7 @@ The addon's data format 1, unchanged, with today and the 20 days before it. Auct
 
 - The manifest and files are read into the strict types shared with the server. Anything that doesn't fit is refused.
 - File names must have exactly the expected form, for the house they belong to. A file's contents must match the hash in its name. Redirects are refused.
-- Sizes are limited: 1 MB for the manifest, 30 MB for a house file, 50,000 items for a house. Numbers must be ones the game can represent exactly, and days must be plausible.
+- Sizes are limited: 1 MB for the manifest, 30 MB for a house file, and 262,000 different values for a house, which is what the game's Lua can hold in one function. Numbers must be ones the game can represent exactly, and days must be plausible.
 - `Data.lua` is built from checked numbers and from names the app knows itself. No text from the server is ever copied into it.
 
 ### Systems
@@ -95,7 +95,7 @@ Linux gets one fully static program, and Windows one `.exe` without a console wi
 Automated:
 
 1. From a set of published files, `Data.lua` gives the installed Auctionator, through Importator, the right price, age and history for a plain item, a suffixed item and an item not listed today.
-2. Each of these is refused and leaves the previous file untouched: cut-off JSON, a wrong hash, another house's file, an unknown format, too large a file, too many items, impossible numbers or days, keys containing Lua code, file names pointing elsewhere, and redirects.
+2. Each of these is refused and leaves the previous file untouched: cut-off JSON, a wrong hash, another house's file, an unknown format, too large a file, too many values, impossible numbers or days, keys containing Lua code, file names pointing elsewhere, and redirects.
 3. Ten thousand randomly damaged inputs are each either refused or produce a `Data.lua` in which every line has the exact expected form.
 4. Writing is refused when `Interface`, `AddOns` or `Importator_Data` is a link, when the folder is not `_forever_`, and for anything under `WTF/`. A link in place of `Data.lua` or the temporary file is replaced and its target stays unchanged.
 5. After a set-up, several updates and an emptied file, a full listing of the game folder shows that only the two files changed.
