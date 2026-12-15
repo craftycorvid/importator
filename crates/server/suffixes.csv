@@ -1,0 +1,346 @@
+# Built by tools/update_suffixes.py from wago.tools, game build 1.60.1.71427
+# bonus ID, the ID it is published under (the lowest with the same name), name
+12688,12688,of Intellect
+12689,12689,of Spirit
+12690,12690,of Stamina
+12691,12691,of the Owl
+12718,12718,of the Eagle
+12719,12719,of the Whale
+12720,12691,of the Owl
+12721,12721,of the Monkey
+12722,12722,of the Bear
+12723,12723,of the Gorilla
+12724,12724,of the Falcon
+12725,12725,of the Boar
+12726,12726,of the Wolf
+12727,12727,of the Tiger
+12728,12728,of Agility
+12729,12688,of Intellect
+12730,12689,of Spirit
+12731,12690,of Stamina
+12732,12732,of Strength
+12733,12733,of Power
+12734,12734,of Magic
+12735,12735,of Healing
+12736,12736,of Defense
+12737,12737,of Regeneration
+12738,12738,of Concentration
+12739,12739,of Eluding
+12740,12740,of Arcane Protection
+12741,12741,of Fire Protection
+12742,12742,of Frost Protection
+12743,12743,of Nature Protection
+12744,12744,of Shadow Protection
+12745,12745,of the Sorcerer
+12746,12746,of the Elder
+12747,12747,of the Channeler
+12748,12748,of the Physician
+12749,12749,of the Prophet
+12750,12750,of the Hierophant
+12751,12751,of the Bandit
+12752,12752,of the Beast
+12753,12753,of the Champion
+12754,12754,of the Defender
+12755,12755,of the Knight
+12756,12756,of Arcane Wrath
+12757,12757,of Fiery Wrath
+12758,12758,of Frozen Wrath
+12759,12759,of Holy Wrath
+12760,12760,of Nature's Wrath
+12761,12761,of Shadow Wrath
+12905,12745,of the Sorcerer
+12906,12745,of the Sorcerer
+12907,12746,of the Elder
+12908,12746,of the Elder
+12909,12747,of the Channeler
+12910,12747,of the Channeler
+12911,12748,of the Physician
+12912,12748,of the Physician
+12913,12749,of the Prophet
+12914,12749,of the Prophet
+12915,12750,of the Hierophant
+12916,12750,of the Hierophant
+12917,12734,of Magic
+12918,12734,of Magic
+12919,12735,of Healing
+12920,12735,of Healing
+12923,12745,of the Sorcerer
+12924,12746,of the Elder
+12925,12748,of the Physician
+12926,12749,of the Prophet
+12927,12750,of the Hierophant
+12928,12745,of the Sorcerer
+12929,12747,of the Channeler
+12930,12746,of the Elder
+12931,12747,of the Channeler
+12932,12748,of the Physician
+12933,12749,of the Prophet
+12934,12750,of the Hierophant
+12935,12751,of the Bandit
+12936,12752,of the Beast
+12937,12753,of the Champion
+12938,12754,of the Defender
+12939,12755,of the Knight
+12940,12751,of the Bandit
+12941,12752,of the Beast
+12942,12753,of the Champion
+12943,12754,of the Defender
+12944,12755,of the Knight
+12945,12718,of the Eagle
+12946,12719,of the Whale
+12947,12691,of the Owl
+12948,12721,of the Monkey
+12949,12722,of the Bear
+12950,12723,of the Gorilla
+12951,12724,of the Falcon
+12952,12725,of the Boar
+12953,12726,of the Wolf
+12954,12727,of the Tiger
+12955,12688,of Intellect
+12956,12728,of Agility
+12957,12689,of Spirit
+12958,12690,of Stamina
+12959,12732,of Strength
+12960,12733,of Power
+12961,12734,of Magic
+12962,12735,of Healing
+12963,12963,of Arcane Resistance
+12964,12741,of Fire Protection
+12965,12742,of Frost Protection
+12966,12743,of Nature Protection
+12967,12744,of Shadow Protection
+12968,12759,of Holy Wrath
+12969,12748,of the Physician
+12970,12749,of the Prophet
+12971,12750,of the Hierophant
+12972,12752,of the Beast
+12973,12755,of the Knight
+12974,12736,of Defense
+12975,12753,of the Champion
+12976,12754,of the Defender
+12977,12756,of Arcane Wrath
+12978,12757,of Fiery Wrath
+12979,12758,of Frozen Wrath
+12980,12761,of Shadow Wrath
+12981,12745,of the Sorcerer
+12982,12746,of the Elder
+12983,12747,of the Channeler
+12984,12760,of Nature's Wrath
+12985,12751,of the Bandit
+12986,12986,of Frost Resistance
+12987,12987,of Nature Resistance
+12988,12988,of Shadow Resistance
+12989,12989,of Fire Resistance
+12992,12963,of Arcane Resistance
+12993,12986,of Frost Resistance
+12994,12987,of Nature Resistance
+12995,12988,of Shadow Resistance
+12996,12989,of Fire Resistance
+12997,12963,of Arcane Resistance
+12998,12986,of Frost Resistance
+12999,12987,of Nature Resistance
+13000,12988,of Shadow Resistance
+13001,12989,of Fire Resistance
+13002,12963,of Arcane Resistance
+13003,12986,of Frost Resistance
+13004,12987,of Nature Resistance
+13005,12988,of Shadow Resistance
+13006,12989,of Fire Resistance
+13007,12963,of Arcane Resistance
+13008,12986,of Frost Resistance
+13009,12988,of Shadow Resistance
+13010,12987,of Nature Resistance
+13011,12989,of Fire Resistance
+13012,12718,of the Eagle
+13013,12719,of the Whale
+13014,12721,of the Monkey
+13015,12722,of the Bear
+13016,12725,of the Boar
+13017,12726,of the Wolf
+13018,12727,of the Tiger
+13019,12728,of Agility
+13020,12690,of Stamina
+13021,12732,of Strength
+13022,12733,of Power
+13023,12752,of the Beast
+13024,12751,of the Bandit
+13025,12759,of Holy Wrath
+13026,12753,of the Champion
+13027,12754,of the Defender
+13028,12718,of the Eagle
+13029,12719,of the Whale
+13030,12721,of the Monkey
+13031,12722,of the Bear
+13032,12725,of the Boar
+13033,12726,of the Wolf
+13034,12727,of the Tiger
+13035,12728,of Agility
+13036,12690,of Stamina
+13037,12732,of Strength
+13038,12733,of Power
+13039,12752,of the Beast
+13040,12751,of the Bandit
+13041,12759,of Holy Wrath
+13042,12753,of the Champion
+13043,12754,of the Defender
+13044,12691,of the Owl
+13045,12688,of Intellect
+13046,12689,of Spirit
+13047,12748,of the Physician
+13048,12749,of the Prophet
+13049,12750,of the Hierophant
+13050,12745,of the Sorcerer
+13051,12746,of the Elder
+13052,12747,of the Channeler
+13053,12734,of Magic
+13054,12735,of Healing
+13055,12734,of Magic
+13056,12735,of Healing
+13057,12756,of Arcane Wrath
+13058,12757,of Fiery Wrath
+13059,12758,of Frozen Wrath
+13060,12759,of Holy Wrath
+13061,12760,of Nature's Wrath
+13062,12761,of Shadow Wrath
+13063,12737,of Regeneration
+13064,12738,of Concentration
+13065,12718,of the Eagle
+13066,12719,of the Whale
+13067,12691,of the Owl
+13068,12688,of Intellect
+13069,12689,of Spirit
+13070,12748,of the Physician
+13071,12749,of the Prophet
+13072,12750,of the Hierophant
+13073,12745,of the Sorcerer
+13074,12746,of the Elder
+13075,12747,of the Channeler
+13076,12734,of Magic
+13077,12735,of Healing
+13078,12756,of Arcane Wrath
+13079,12757,of Fiery Wrath
+13080,12758,of Frozen Wrath
+13081,12759,of Holy Wrath
+13082,12760,of Nature's Wrath
+13083,12761,of Shadow Wrath
+13084,12756,of Arcane Wrath
+13085,12757,of Fiery Wrath
+13086,12758,of Frozen Wrath
+13087,12760,of Nature's Wrath
+13088,12761,of Shadow Wrath
+13089,12691,of the Owl
+13090,12689,of Spirit
+13091,12688,of Intellect
+13092,12745,of the Sorcerer
+13093,12746,of the Elder
+13094,12747,of the Channeler
+13095,12749,of the Prophet
+13096,12748,of the Physician
+13097,12750,of the Hierophant
+13098,12963,of Arcane Resistance
+13099,12723,of the Gorilla
+13100,12724,of the Falcon
+13101,12734,of Magic
+13102,12735,of Healing
+13103,12736,of Defense
+13104,12745,of the Sorcerer
+13105,12746,of the Elder
+13106,12747,of the Channeler
+13107,12748,of the Physician
+13108,12749,of the Prophet
+13109,12750,of the Hierophant
+13110,12753,of the Champion
+13111,12754,of the Defender
+13112,12736,of Defense
+13113,12718,of the Eagle
+13114,12719,of the Whale
+13115,12691,of the Owl
+13116,12688,of Intellect
+13117,12689,of Spirit
+13118,12690,of Stamina
+13119,12740,of Arcane Protection
+13120,12741,of Fire Protection
+13121,12742,of Frost Protection
+13122,12743,of Nature Protection
+13123,12744,of Shadow Protection
+13124,12748,of the Physician
+13125,12749,of the Prophet
+13126,12750,of the Hierophant
+13127,12745,of the Sorcerer
+13128,12746,of the Elder
+13129,12747,of the Channeler
+13130,12734,of Magic
+13131,12735,of Healing
+13132,12756,of Arcane Wrath
+13133,12757,of Fiery Wrath
+13134,12758,of Frozen Wrath
+13135,12759,of Holy Wrath
+13136,12760,of Nature's Wrath
+13137,12761,of Shadow Wrath
+13138,12718,of the Eagle
+13139,12719,of the Whale
+13140,12691,of the Owl
+13141,12721,of the Monkey
+13142,12722,of the Bear
+13143,12724,of the Falcon
+13144,12723,of the Gorilla
+13145,12725,of the Boar
+13146,12726,of the Wolf
+13147,12727,of the Tiger
+13148,12728,of Agility
+13149,12688,of Intellect
+13150,12689,of Spirit
+13151,12690,of Stamina
+13152,12732,of Strength
+13153,12733,of Power
+13154,12734,of Magic
+13155,12735,of Healing
+13156,12736,of Defense
+13157,12963,of Arcane Resistance
+13158,12741,of Fire Protection
+13159,12742,of Frost Protection
+13160,12743,of Nature Protection
+13161,12744,of Shadow Protection
+13162,12756,of Arcane Wrath
+13163,12760,of Nature's Wrath
+13164,12745,of the Sorcerer
+13165,12746,of the Elder
+13166,12747,of the Channeler
+13167,12748,of the Physician
+13168,12749,of the Prophet
+13169,12750,of the Hierophant
+13170,12751,of the Bandit
+13171,12752,of the Beast
+13172,12753,of the Champion
+13177,12740,of Arcane Protection
+13178,12741,of Fire Protection
+13179,12742,of Frost Protection
+13180,12743,of Nature Protection
+13181,12744,of Shadow Protection
+13182,12755,of the Knight
+13188,12718,of the Eagle
+13189,12719,of the Whale
+13190,12721,of the Monkey
+13191,12722,of the Bear
+13192,12723,of the Gorilla
+13193,12725,of the Boar
+13194,12727,of the Tiger
+13195,12752,of the Beast
+13196,12755,of the Knight
+13197,12736,of Defense
+13198,12753,of the Champion
+13199,12754,of the Defender
+13200,12718,of the Eagle
+13201,12719,of the Whale
+13202,12691,of the Owl
+13203,12688,of Intellect
+13204,12689,of Spirit
+13205,12739,of Eluding
+13777,12723,of the Gorilla
+13778,12724,of the Falcon
+13779,12741,of Fire Protection
+13780,12742,of Frost Protection
+13781,12743,of Nature Protection
+13782,12744,of Shadow Protection
+13783,12760,of Nature's Wrath
+13784,12755,of the Knight
