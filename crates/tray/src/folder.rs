@@ -407,6 +407,35 @@ pub mod tests {
         assert!(!game.path("_forever_/Interface").exists());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_file_the_game_is_reading_is_left_alone() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let game = Game::installed();
+        let folder = game.find();
+        folder.install("old").unwrap();
+        let path = game.path("_forever_/Interface/AddOns/Importator_Data/Data.lua");
+        const SHARE_READ: u32 = 1;
+        let reading = File::options().read(true).share_mode(SHARE_READ).open(path).unwrap();
+        assert_eq!(folder.install("new"), Err(Problem::Busy));
+        assert_eq!(game.data().unwrap(), "old");
+        drop(reading);
+        assert_eq!(folder.install("new"), Ok(false));
+        assert_eq!(game.data().unwrap(), "new");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn linked_folders_are_refused_on_windows() {
+        let game = Game::installed();
+        let target = game.disk.path().join("elsewhere");
+        fs::create_dir(&target).unwrap();
+        let link = game.path("_forever_/Interface/AddOns/Importator_Data");
+        std::os::windows::fs::symlink_dir(&target, &link).unwrap();
+        assert_eq!(game.find().install("new"), Err(Problem::Link("Importator_Data")));
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+    }
+
     #[cfg(unix)]
     mod links {
         use super::*;
