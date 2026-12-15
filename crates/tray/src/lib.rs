@@ -9,6 +9,7 @@ mod fake;
 pub mod folder;
 pub mod icon;
 pub mod menu;
+pub mod picker;
 pub mod schedule;
 pub mod settings;
 pub mod status;

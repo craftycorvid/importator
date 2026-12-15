@@ -10,14 +10,17 @@ publish.workspace = true
 [dependencies]
 chrono.workspace = true
 importator-format = { path = "../format" }
-rfd.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tray-icon.workspace = true
 ureq = { workspace = true, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 
+[target.'cfg(not(windows))'.dependencies]
+zbus.workspace = true
+
 [target.'cfg(windows)'.dependencies]
+rfd.workspace = true
 windows-sys.workspace = true
 winreg.workspace = true
 

@@ -6,6 +6,7 @@ use chrono::Local;
 use importer_tray::autostart::Autostart;
 use importer_tray::icon;
 use importer_tray::menu::{Item, REGIONS, RULESETS};
+use importer_tray::picker::pick_folder;
 use importer_tray::settings::{Settings, Store, configuration};
 use importer_tray::status::{Status, describe};
 use importer_tray::worker::{Command, Worker};
@@ -27,7 +28,7 @@ enum Event {
     Click(Item),
     Status(Status),
     /// The folder picker was closed, with or without a choice.
-    Picked(Option<PathBuf>),
+    Picked(Result<Option<PathBuf>, String>),
 }
 
 fn main() -> ExitCode {
@@ -122,11 +123,18 @@ impl App {
                 self.note = None;
                 self.click(item);
             }
-            Event::Picked(folder) => {
+            Event::Picked(result) => {
                 self.picking = false;
-                if let Some(folder) = folder {
-                    self.settings.folder = Some(folder);
-                    self.settings_changed();
+                match result {
+                    Ok(Some(folder)) => {
+                        self.settings.folder = Some(folder);
+                        self.settings_changed();
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("importer-tray: {error}");
+                        self.note = Some("Can't open the desktop's folder picker".into());
+                    }
                 }
             }
             Event::Status(status) => {
@@ -176,11 +184,11 @@ impl App {
             return;
         }
         let events = self.events.clone();
-        let mut dialog = rfd::FileDialog::new().set_title("Choose the _forever_ folder of World of Warcraft");
-        if let Some(folder) = &self.settings.folder {
-            dialog = dialog.set_directory(folder);
-        }
-        thread::spawn(move || events.send(Event::Picked(dialog.pick_folder())));
+        let near = self.settings.folder.clone();
+        thread::spawn(move || {
+            let picked = pick_folder("Choose the _forever_ folder of World of Warcraft", near.as_deref());
+            events.send(Event::Picked(picked.map_err(|error| error.to_string())));
+        });
     }
 
     /// Makes the menu show the current state. Clicked entries change their own check mark, which
