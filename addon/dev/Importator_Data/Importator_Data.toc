@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Importator Data
+## Notes: Sample prices for testing Importator. They are not real.
+## Author: craftycorvid
+## Version: 1
+## X-License: GPL-3.0-or-later
+
+Data.lua
