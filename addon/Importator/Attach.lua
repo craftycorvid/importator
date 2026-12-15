@@ -3,6 +3,7 @@ local _, ns = ...
 
 local started = false -- whether Auctionator's startup reached our hook
 local problem         -- why prices are missing, for the one chat line
+local house           -- this character's house, kept for when Auctionator starts over
 
 local function Need(found, what)
   if not found then
@@ -23,7 +24,7 @@ local function CallOn(prices, method, database, ...)
 end
 
 local function Attach()
-  local house = ns.PickHouse(IMPORTATOR_DATA, time())
+  house = house or ns.PickHouse(IMPORTATOR_DATA, time())
   if not house then
     return
   end
@@ -36,7 +37,7 @@ local function Attach()
   Need(type(Auctionator.Utilities.SuffixLabels) == "table", "suffix list")
 
   local saved = database.db
-  local merged = ns.Merge(saved, house.items(), Auctionator, time())
+  local merged = ns.Merge(saved, house, Auctionator, time())
 
   -- Everything that can fail is done. From here on Auctionator changes. The
   -- database object has to stay the same one: BlackwaterForever checks for it.
@@ -64,6 +65,8 @@ end
 
 local variables = Auctionator.Variables
 if type(variables) == "table" and type(variables.InitializeDatabase) == "function" then
+  -- Runs at login, and again when a slash command makes Auctionator rebuild its
+  -- database.
   hooksecurefunc(variables, "InitializeDatabase", function()
     started = true
     local ok, reason = pcall(Attach)
@@ -77,10 +80,10 @@ report:RegisterEvent("PLAYER_ENTERING_WORLD")
 report:SetScript("OnEvent", function(self, event)
   self:UnregisterEvent(event)
   if not started then
-    local ok, house = pcall(ns.PickHouse, IMPORTATOR_DATA, time())
+    local ok, found = pcall(ns.PickHouse, IMPORTATOR_DATA, time())
     if not ok then
-      problem = house
-    elseif house then
+      problem = found
+    elseif found then
       problem = "Auctionator's startup has changed"
     end
   end

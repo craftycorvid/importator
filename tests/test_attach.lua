@@ -166,6 +166,24 @@ return function(T)
     equal(client.env.IMPORTATOR_DATA, nil)
   end)
 
+  test("attach: prices survive Auctionator rebuilding its database", function()
+    local client, API = start(priceData())
+    local auctionator, env = client.env.Auctionator, client.env
+    local function works()
+      equal(API.GetAuctionPriceByItemID("test", 2589), 98)
+      client:scan({ ["4"] = { 7, 1 } })
+      equal(API.GetAuctionPriceByItemID("test", 4), 7)
+      equal(client:savedTable()["2589"], nil)
+      equal(client:savedTable()["4"].m, 7)
+    end
+    auctionator.Variables.InitializeDatabase() -- what /auctionator nopricedb ends with
+    works()
+    env.AUCTIONATOR_PRICE_DATABASE = nil -- and resetdatabase
+    auctionator.Variables.InitializeDatabase()
+    works()
+    equal(client.chat, {})
+  end)
+
   -- What Auctionator would look like if an update changed something Importator needs.
   local CHANGES = {
     ["InitializeDatabase renamed"] = function(auctionator)

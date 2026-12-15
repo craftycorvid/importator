@@ -29,7 +29,7 @@ Auctionator creates its price database during `PLAYER_LOGIN`. Importator runs st
 3. Point `Auctionator.Database.db` at the merged table. The `Auctionator.Database` object itself stays the same one, because BlackwaterForever checks for it.
 4. Wrap `SetPrice` so each price Auctionator records goes into the merged table and the saved table.
 5. Wrap `GetItemCount` so it still counts the saved table. PriceHistoryTrends warns the player when this number drops sharply, which would otherwise happen whenever Importator is removed.
-6. Release `IMPORTATOR_DATA` so unused houses can be freed.
+6. Release `IMPORTATOR_DATA` so unused houses can be freed. The chosen house is kept, because some of Auctionator's slash commands rebuild its database, and Importator then attaches again.
 
 At logout, Importator points `Auctionator.Database.db` back at the saved table. Auctionator does not need this today. It protects the saved file if a later version starts saving from that object.
 
@@ -44,7 +44,7 @@ If there is simply no usable data, Importator does nothing and prints nothing. T
 - If both know it, the current price comes from whichever saw it on the later day. On the same day, the snapshot wins.
 - Daily history is combined. For each day, the low is the lower of the two, and the high and quantity are the larger.
 - Rows built with snapshot data store a low for every day, even when it equals the high. Auctionator's average skips days where the low is missing. Rows only Auctionator knows are left as they are.
-- Snapshot days more than 30 days old are left out, and a row with no days left contributes nothing. A day later than Auctionator's current day counts as today, because the file uses UTC days and Auctionator uses local ones.
+- Snapshot days more than 30 days old are left out, and a row with no days left contributes nothing. The file uses UTC days and Auctionator uses local ones, so all of a house's days are shifted together until the snapshot's day is the local day it was taken. If the computer's clock runs behind, the snapshot counts as today.
 - Rows found in both sources are copied, never shared, so a merged row cannot reach the saved table.
 
 A price scanned after login goes through `SetPrice`, so it replaces the merged price immediately.
@@ -125,9 +125,9 @@ The second link must be removed before Phase 3, because the tray app will refuse
 2. `GetPrice`, `GetFirstPrice`, `GetPriceAge`, `GetMeanPrice` and `GetPriceHistory` return values that match the merge rules. The average includes days with a single price.
 3. Reading `Auctionator.Database.db` directly shows the merged rows, including daily highs.
 4. Suffixed gear resolves to its own row, including for the three names that have two numbers.
-5. Each merge rule has a test, including an older and a newer scan, the same day, and a snapshot day ahead of local time.
+5. Each merge rule has a test, including an older and a newer scan, the same day, and time zones on both sides of UTC.
 6. After the merge, the saved price table is identical to before.
-7. A price recorded after login is returned immediately. The saved table then gains exactly what Auctionator alone would have saved, and no snapshot data.
+7. Prices survive Auctionator rebuilding its database. A price recorded after login is returned immediately. The saved table then gains exactly what Auctionator alone would have saved, and no snapshot data.
 8. `GetItemCount` matches the saved table.
 9. With the installed BlackwaterForever loaded, a price recorded at a Blackwater auctioneer changes neither the faction price nor the saved table. If that addon is not installed, the test is reported as skipped.
 10. With each Auctionator function or table that Importator needs removed in turn, it prints one chat line and Auctionator behaves as if Importator were absent. An unsupported `format` does the same.

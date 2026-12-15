@@ -2,6 +2,7 @@
 local _, ns = ...
 
 local DAY = 86400
+local FILE_DAY_0 = 1577836800 -- 1 January 2020 00:00 UTC
 local MAX_DAYS = 30 -- Blizzard's API terms allow keeping its data for 30 days
 
 -- Auctionator keeps one row per item: m is the current price, and l, h and a
@@ -35,11 +36,11 @@ local function AddDay(row, day, low, high, quantity)
   end
 end
 
--- own is Auctionator's row for the item, if any. Returns own itself when the
--- snapshot has nothing recent enough to add.
-local function MergeRow(own, item, today)
-  local price, lastDay, history = item[1], item[2], item[3]
-  local oldest = today - MAX_DAYS
+-- own is Auctionator's row for the item, if any. shift turns the file's days
+-- into Auctionator's. Returns own itself when the snapshot has nothing recent
+-- enough to add.
+local function MergeRow(own, item, shift, oldest)
+  local price, lastDay, history = item[1], item[2] + shift, item[3]
   if lastDay < oldest then
     return own
   end
@@ -53,7 +54,6 @@ local function MergeRow(own, item, today)
     scanned = math.max(scanned, tonumber(day))
   end
 
-  -- The file counts days in UTC, so its newest day can be ahead of local time.
   if history then
     local day = lastDay
     for entry in (history .. ";"):gmatch("([^;]*);") do
@@ -62,15 +62,15 @@ local function MergeRow(own, item, today)
       end
       if entry ~= "" then
         local low, high, quantity = entry:match("^(%d+),(%d+),(%d+)$")
-        AddDay(row, math.min(day, today), tonumber(low), tonumber(high), tonumber(quantity))
+        AddDay(row, day, tonumber(low), tonumber(high), tonumber(quantity))
       end
       day = day - 1
     end
   else
-    AddDay(row, math.min(lastDay, today), price, price)
+    AddDay(row, lastDay, price, price)
   end
 
-  if math.min(lastDay, today) >= scanned then
+  if lastDay >= scanned then
     row.m = price
   end
   return row
@@ -100,7 +100,7 @@ end
 -- Builds a copy of Auctionator's saved price table with a house's items added.
 -- Nothing passed in is changed, and the result shares no changed row with the
 -- saved table.
-function ns.Merge(saved, items, auctionator, now)
+function ns.Merge(saved, house, auctionator, now)
   local merged = {}
   for key, row in pairs(saved) do
     local kind = type(row)
@@ -110,13 +110,20 @@ function ns.Merge(saved, items, auctionator, now)
     merged[key] = row
   end
 
-  local today = math.floor((now - auctionator.Constants.SCAN_DAY_0) / DAY)
+  -- The file counts days in UTC, Auctionator in local time. Shifting every day
+  -- by the same amount puts the snapshot on the local day it was taken. A clock
+  -- that runs behind must not put it in the future.
+  local localDay0 = auctionator.Constants.SCAN_DAY_0
+  local snapshotDay = math.floor((math.min(house.snapshot, now) - localDay0) / DAY)
+  local shift = snapshotDay - math.floor((house.snapshot - FILE_DAY_0) / DAY)
+  local oldest = math.floor((now - localDay0) / DAY) - MAX_DAYS
+
   local suffixNumbers = SuffixNumbers(auctionator)
   local suffixed = {}
-  for id, item in pairs(items) do
+  for id, item in pairs(house.items()) do
     if type(id) == "number" then
       local key = tostring(id)
-      merged[key] = MergeRow(saved[key], item, today)
+      merged[key] = MergeRow(saved[key], item, shift, oldest)
     else
       local itemID, bonusID = id:match("^(%d+):(%d+)$")
       for _, number in ipairs(suffixNumbers[tonumber(bonusID)] or {}) do
@@ -128,7 +135,7 @@ function ns.Merge(saved, items, auctionator, now)
     end
   end
   for key, item in pairs(suffixed) do
-    merged[key] = MergeRow(saved[key], item, today)
+    merged[key] = MergeRow(saved[key], item, shift, oldest)
   end
   return merged
 end

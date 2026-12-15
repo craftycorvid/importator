@@ -12,7 +12,8 @@ return function(T)
     local client = Client.new(T.auctionator, opts)
     local ns = {}
     client:load(T.repo .. "/addon/Importator/Merge.lua", "Importator", ns)
-    return ns.Merge(saved, items, client.env.Auctionator, opts.now)
+    local house = { snapshot = opts.snapshot or opts.now - 3600, items = function() return items end }
+    return ns.Merge(saved, house, client.env.Auctionator, opts.now)
   end
 
   test("merge: an item only the snapshot knows", function()
@@ -62,11 +63,43 @@ return function(T)
     equal(merged["2589"], { m = 98, l = { ["2540"] = 80 }, h = { ["2540"] = 120 }, a = { ["2540"] = 400 } })
   end)
 
-  test("merge: a snapshot day ahead of local time counts as today", function()
-    local evening = Client.EPOCH + 2540 * DAY + 2 * 3600
+  -- The file counts days in UTC and Auctionator in local time.
+  local function at(day, hour) return Client.EPOCH + day * DAY + hour * 3600 end
+  local CALIFORNIA, SYDNEY = -8 * 3600, 10 * 3600
+
+  test("merge: in the west, an evening snapshot belongs to the local day", function()
     local merged = merge({}, { [2589] = { 98, 2540, "95,110,340;90,104,512" } },
-      { now = evening, utcOffset = -8 * 3600 })
-    equal(merged["2589"], { m = 98, l = { ["2539"] = 90 }, h = { ["2539"] = 110 }, a = { ["2539"] = 512 } })
+      { now = at(2540, 2), snapshot = at(2540, 1), utcOffset = CALIFORNIA })
+    equal(merged["2589"], {
+      m = 98,
+      l = { ["2539"] = 95, ["2538"] = 90 },
+      h = { ["2539"] = 110, ["2538"] = 104 },
+      a = { ["2539"] = 340, ["2538"] = 512 },
+    })
+  end)
+
+  test("merge: in the west, a scan after midnight beats the evening's snapshot", function()
+    local merged = merge( -- scanned at 01:00 local on day 2540; the snapshot is from 16:30 the day before
+      { ["2589"] = { m = 500, l = {}, h = { ["2540"] = 500 }, a = {} } },
+      { [2589] = { 98, 2540 } },
+      { now = at(2540, 20), snapshot = at(2540, 0.5), utcOffset = CALIFORNIA })
+    equal(merged["2589"].m, 500)
+    equal(merged["2589"].h, { ["2540"] = 500, ["2539"] = 98 })
+  end)
+
+  test("merge: in the east, a morning snapshot belongs to the local day", function()
+    local merged = merge( -- scanned at 08:00 local on day 2541; the snapshot is from 09:30
+      { ["2589"] = { m = 500, l = {}, h = { ["2541"] = 500 }, a = {} } },
+      { [2589] = { 98, 2540 } },
+      { now = at(2540, 23.8), snapshot = at(2540, 23.5), utcOffset = SYDNEY })
+    equal(merged["2589"].m, 98)
+    equal(merged["2589"].h, { ["2541"] = 500 })
+    equal(merged["2589"].l, { ["2541"] = 98 })
+  end)
+
+  test("merge: with a clock that runs behind, the snapshot counts as today", function()
+    local merged = merge({}, { [2589] = { 98, 2540 } }, { now = at(2539, 23), snapshot = at(2540, 1) })
+    equal(merged["2589"].h, { ["2539"] = 98 })
   end)
 
   test("merge: snapshot days more than 30 days old are left out", function()
