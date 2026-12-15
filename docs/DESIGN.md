@@ -186,7 +186,7 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 - Tests show it refuses to write outside `Importator_Data`, including through a symlink.
 - Malformed or hostile JSON never produces a `Data.lua` containing anything but the expected table.
 
-### Phase 4: Blackwater (`in progress`)
+### Phase 4: Blackwater (`done`)
 
 **Goal:** the two markets stay separate everywhere in Auctionator.
 
