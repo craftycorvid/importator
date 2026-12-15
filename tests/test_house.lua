@@ -48,6 +48,9 @@ return function(T)
 
   test("house: regions without data get none", function()
     equal(pick(data(ALL, "EU"), { region = 2 }), nil)
+    local unnamed = data(ALL)
+    unnamed.region = nil
+    equal(pick(unnamed, { region = 2 }), nil)
   end)
 
   test("house: no data, or none for this character", function()

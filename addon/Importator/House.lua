@@ -30,7 +30,8 @@ function ns.PickHouse(data, now)
   if type(data) ~= "table" or data.format ~= FORMAT then
     error("the price data is in a format this version cannot read", 0)
   end
-  if data.region ~= REGIONS[GetCurrentRegion()] then
+  local region = REGIONS[GetCurrentRegion()]
+  if not region or data.region ~= region then
     return nil
   end
   local ruleset, faction = Ruleset(), UnitFactionGroup("player")
