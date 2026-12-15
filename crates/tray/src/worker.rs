@@ -413,6 +413,22 @@ mod tests {
         assert_eq!(setup.written(), Some(Written { at: NOW, snapshot: None }));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_file_the_game_is_reading_is_retried_every_minute() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut setup = Setup::new();
+        setup.tick_at(NOW);
+        let path = setup.game.path("_forever_/Interface/AddOns/Importator_Data/Data.lua");
+        let reading = std::fs::File::options().read(true).share_mode(1).open(path).unwrap();
+        // On a new day the file has to be written again.
+        assert_eq!(setup.asked(NOW + DAY, 4), [0, 1, 2, 3]);
+        assert_eq!(setup.state().problem, Some(Problem::Folder(folder::Problem::Busy)));
+        drop(reading);
+        let state = setup.tick_at(NOW + DAY + 4 * MINUTE);
+        assert_eq!((state.problem, state.updated), (None, Some(NOW + DAY + 4 * MINUTE)));
+    }
+
     #[test]
     fn no_file_is_created_just_to_be_empty() {
         let mut setup = Setup::new();
