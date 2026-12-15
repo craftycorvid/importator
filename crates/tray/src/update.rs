@@ -106,6 +106,7 @@ impl Updater {
 
     pub fn update(&mut self, choice: &Choice, now: u64) -> Result<Updated, Problem> {
         let folder = GameFolder::find(&choice.folder)?;
+        folder.check()?;
         let houses = self.houses(choice, now)?;
         let snapshot = houses.iter().map(|house| house.current.snapshot).min();
 
@@ -427,6 +428,16 @@ mod tests {
         let mut setup = Setup::new();
         setup.choice.folder = setup.game.path("_retail_");
         assert_eq!(setup.update(NOW), Err(Problem::Folder(folder::Problem::NotTheGame)));
+        assert_eq!(setup.fake.take_requests(), [""; 0]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_is_downloaded_for_a_linked_folder() {
+        let mut setup = Setup::new();
+        let addon = setup.game.path("_forever_/Interface/AddOns/Importator_Data");
+        std::os::unix::fs::symlink(setup.game.disk.path(), addon).unwrap();
+        assert_eq!(setup.update(NOW), Err(Problem::Folder(folder::Problem::Link("Importator_Data"))));
         assert_eq!(setup.fake.take_requests(), [""; 0]);
     }
 

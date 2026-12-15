@@ -59,6 +59,11 @@ impl GameFolder {
         ["Auctionator", "Importator"].into_iter().find(|name| !addons.join(name).is_dir())
     }
 
+    /// Whether the files could be written. `install` checks this again.
+    pub fn check(&self) -> Result<(), Problem> {
+        self.addon_folder().map(|_| ())
+    }
+
     /// The current `Data.lua`, if there is one.
     pub fn data(&self) -> Option<String> {
         read_own(&self.addon_folder().ok()?.join(DATA))
