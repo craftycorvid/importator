@@ -193,8 +193,8 @@ local function gameGlobals(client, opts)
     return (opts.rules or { PvPRuleset = true })[tostring(rule):match("%.(.+)$")] == true
   end }
   env.UnitFactionGroup = function(unit)
-    if unit == "npc" then return client.auctioneer end
-    return opts.faction or "Horde"
+    if unit == "npc" then return client.auctioneer, client.auctioneer end
+    return opts.faction or "Horde", opts.factionName or opts.faction or "Horde"
   end
 
   local plain = { WrapTextInColorCode = function(_, text) return text end }
@@ -260,7 +260,7 @@ function Client:loadAddon(folder, name)
   return namespace
 end
 
--- opts: now, utcOffset, region, rules, faction, items, saved (Auctionator's price table for this character),
+-- opts: now, utcOffset, region, rules, faction, factionName (in the player's language), items, saved (Auctionator's price table for this character),
 -- after (a client that has logged out, whose saved variables this one gets)
 function Client.new(auctionatorPath, opts)
   opts = opts or {}
@@ -355,6 +355,17 @@ function Client:sellingPrice(link)
   }, { __index = self.env.AuctionatorSaleItemMixin })
   tab:UpdateForNewItem()
   return price
+end
+
+-- The lines Auctionator adds to a tooltip: { { left, right }, ... }. show is called with the tooltip.
+function Client:tooltip(show)
+  local lines = {}
+  show({
+    AddDoubleLine = function(_, left, right) lines[#lines + 1] = { left, right } end,
+    AddLine = function(_, text) lines[#lines + 1] = { text } end,
+    Show = function() end,
+  })
+  return lines
 end
 
 -- The table Auctionator will save for this character, as it stands now.

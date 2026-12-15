@@ -12,4 +12,5 @@
 House.lua
 Merge.lua
 Saved.lua
+Tooltip.lua
 Attach.lua

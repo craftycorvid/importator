@@ -12,6 +12,7 @@ local problem         -- what went wrong, for the one chat line
 local markets
 local reading, recording = "faction", "faction"
 
+local hasTooltips = false -- whether the tooltips are hooked, which happens once
 local own    -- what the player scanned, by market, for as long as the game runs
 local houses -- the snapshots, kept for when Auctionator starts over
 
@@ -22,7 +23,7 @@ local function Need(found, what)
 end
 
 local function CheckAuctionator()
-  if not ns.LoadHouse then
+  if not (ns.LoadHouse and ns.HookTooltips) then
     error("restart the game to finish updating this addon", 0)
   end
   local database = Auctionator.Database
@@ -36,6 +37,7 @@ local function CheckAuctionator()
   local bus, scan = Auctionator.EventBus, Auctionator.IncrementalScan
   Need(type(bus) == "table" and type(bus.Fire) == "function" and type(bus.RegisterSource) == "function", "event system")
   Need(type(scan) == "table" and type(scan.Events) == "table" and scan.Events.PricesProcessed, "event system")
+  Need(ns.CanDrawTooltips(), "tooltip code")
 end
 
 -- Auctionator's command for this empties its database and stops saving it.
@@ -121,6 +123,15 @@ local function Attach()
   -- visiting Blackwater would cause.
   function database:GetItemCount()
     return CallOn(found.faction.saved, getItemCount, self)
+  end
+
+  if not hasTooltips then
+    hasTooltips = true
+    ns.HookTooltips(function()
+      return markets ~= nil
+    end, function(name, ...)
+      CallOn(markets[name].merged, ...)
+    end)
   end
 end
 

@@ -74,7 +74,7 @@ function T.test(name, run)
   end
 end
 
-for _, name in ipairs({ "test_client", "test_house", "test_merge", "test_saved", "test_attach", "test_blackwater", "test_compare", "test_samples", "test_suffixes", "test_published", "test_tray" }) do
+for _, name in ipairs({ "test_client", "test_house", "test_merge", "test_saved", "test_attach", "test_blackwater", "test_tooltip", "test_compare", "test_samples", "test_suffixes", "test_published", "test_tray" }) do
   local file = io.open(here .. "/" .. name .. ".lua")
   if file then
     file:close()
