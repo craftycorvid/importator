@@ -38,7 +38,6 @@ end
 local function Unpack(parts, isValid)
   local entries = {}
   for _, part in ipairs(parts) do
-    assert(type(part) == "string")
     for key, value in pairs(C_EncodingUtil.DeserializeCBOR(part)) do
       assert(type(key) == "string" and isValid(value))
       entries[key] = value

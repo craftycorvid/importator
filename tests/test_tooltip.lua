@@ -169,9 +169,12 @@ return function(T)
 
   test("tooltip: Auctionator rebuilding its database doesn't double the lines", function()
     local client = start()
+    local tooltip = client.env.Auctionator.Tooltip
+    local before = Client.copy(tooltip)
     client.env.Auctionator.Variables.InitializeDatabase()
     client.env.Auctionator.Variables.InitializeDatabase()
     equal(#lines(client, TUNIC), 2)
+    equal(tooltip, before) -- the same functions, not wrapped once more
   end)
 
   test("tooltip: when Importator can't attach, the tooltip is Auctionator's own", function()
