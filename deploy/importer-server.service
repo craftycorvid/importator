@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Collect WoW: Forever auction prices
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/importer-server
+# Started again by the timer 5 minutes after the last start. A run normally takes under a minute.
+TimeoutStartSec=4min
+Nice=10
+NoNewPrivileges=yes
+UMask=0077
