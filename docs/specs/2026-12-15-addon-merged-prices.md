@@ -81,7 +81,7 @@ IMPORTATOR_DATA = {
 
 **`items` is a function** so that each house has its own limit on distinct values (about 262,000 in standard Lua 5.1), and so that houses the character does not use are never built.
 
-**Suffixes:** Auctionator identifies a suffix by its own number, not by bonus ID, and some names ("of Intellect", "of Spirit", "of Stamina") have two numbers. Importator looks the numbers up in Auctionator's tables at login. It stores the row under every number with the same name, using the lowest price if several rows apply. Unknown bonus IDs are skipped.
+**Suffixes:** Auctionator identifies a suffix by its own number, not by bonus ID, and some names ("of Intellect", "of Spirit", "of Stamina") have two numbers. Importator looks the numbers up in Auctionator's tables at login. It stores the row under every number with the same name. If several rows apply, the one from the later day is used, and the lower price within the same day. Unknown bonus IDs are skipped.
 
 ### Tests
 

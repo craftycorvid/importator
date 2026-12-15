@@ -145,7 +145,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 ## Phased plan
 
-### Phase 1: Addon answers from a hand-made file (`not started`)
+### Phase 1: Addon answers from a hand-made file (`in progress`)
 
 **Goal:** prove that Auctionator can be fed without touching its saved data. This is the riskiest assumption, and it needs no server.
 
