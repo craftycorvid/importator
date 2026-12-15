@@ -168,8 +168,8 @@ pub mod tests {
             let read = |house: ManifestHouse| {
                 let file = |path| self.0.get(path).ok_or(Refused::Bad("missing"));
                 let data = HouseData {
-                    current: current(file(&house.current)?, &house, NOW)?,
-                    history: history(file(&house.history)?, &house)?,
+                    current: current(file(&house.current)?, &house, NOW)?.into(),
+                    history: history(file(&house.history)?, &house)?.into(),
                     house,
                 };
                 pair(&data)?;

@@ -3,6 +3,7 @@
 
 use importator_format::{Current, Daily, History, Key, ManifestHouse, Price, Region, SOURCE, day};
 use std::fmt::Write;
+use std::sync::Arc;
 
 /// Today and the 20 days before it, like Auctionator shows by default.
 const DAYS: u32 = 21;
@@ -11,8 +12,8 @@ const DAYS: u32 = 21;
 #[derive(Debug)]
 pub struct HouseData {
     pub house: ManifestHouse,
-    pub current: Current,
-    pub history: History,
+    pub current: Arc<Current>,
+    pub history: Arc<History>,
 }
 
 /// What a data file on disk says about itself.
@@ -130,8 +131,8 @@ pub mod tests {
     fn reference_houses() -> Vec<HouseData> {
         let manifest: Manifest = serde_json::from_str(&reference("manifest.json")).unwrap();
         let read = |house: ManifestHouse| HouseData {
-            current: serde_json::from_str(&reference(&house.current)).unwrap(),
-            history: serde_json::from_str(&reference(&house.history)).unwrap(),
+            current: Arc::new(serde_json::from_str(&reference(&house.current)).unwrap()),
+            history: Arc::new(serde_json::from_str(&reference(&house.history)).unwrap()),
             house,
         };
         manifest.houses.into_iter().map(read).collect()
@@ -148,15 +149,21 @@ pub mod tests {
         let (current, past) = (String::new(), String::new());
         HouseData {
             house: ManifestHouse { region, id, ruleset, faction, snapshot, current, history: past },
-            current: Current {
+            current: Arc::new(Current {
                 format: FORMAT,
                 region,
                 id,
                 snapshot,
                 day: 2540,
                 items: items.iter().map(|(key, price)| (key.parse().unwrap(), *price)).collect(),
-            },
-            history: History { format: FORMAT, region, id, day: 2539, items: history.iter().cloned().collect() },
+            }),
+            history: Arc::new(History {
+                format: FORMAT,
+                region,
+                id,
+                day: 2539,
+                items: history.iter().cloned().collect(),
+            }),
         }
     }
 
@@ -222,7 +229,7 @@ pub mod tests {
     fn a_file_says_when_it_was_written_and_how_old_its_prices_are() {
         let mut houses = reference_houses();
         for (n, house) in houses.iter_mut().enumerate() {
-            house.current.snapshot -= [0, 50, 0, 100, 70][n];
+            Arc::make_mut(&mut house.current).snapshot -= [0, 50, 0, 100, 70][n];
         }
         let text = render(Region::Us, &us_pvp(&houses), NOW);
         assert_eq!(read_back(&text), Some(Written { at: NOW, snapshot: Some(1_797_334_100) }));

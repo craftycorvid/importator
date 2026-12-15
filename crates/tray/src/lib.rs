@@ -3,4 +3,7 @@
 
 pub mod check;
 pub mod data;
+#[cfg(test)]
+mod fake;
 pub mod folder;
+pub mod update;

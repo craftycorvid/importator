@@ -457,11 +457,13 @@ dependencies = [
 name = "importer-tray"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "importator-format",
  "regex-lite",
  "serde",
  "serde_json",
  "tempfile",
+ "ureq",
 ]
 
 [[package]]

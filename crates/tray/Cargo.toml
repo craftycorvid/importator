@@ -11,7 +11,9 @@ publish.workspace = true
 importator-format = { path = "../format" }
 serde.workspace = true
 serde_json.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 regex-lite.workspace = true
 tempfile.workspace = true
