@@ -196,7 +196,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 **Goal:** a stranger can install it and it works.
 
-**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, an addon package, install instructions with Blizzard attribution, and contact with Auctionator's authors before release.
+**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, an addon package, and install instructions with Blizzard attribution.
 
 **Done when:**
 - Someone who has not seen the project gets prices in game using only the README.
@@ -206,7 +206,6 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 ## Open questions
 
 - **Where does the poller run?** It needs an always-on Linux machine with outbound internet. A home machine is free; a small VPS is more dependable. Needed by Phase 5.
-- **Will Auctionator's authors object?** Its licence is "All Rights Reserved", and it ships a note telling AI agents not to use its code as a reference. We copy none of its code into this repo. The authors may also be open to a supported way to supply prices. Contact them before Phase 5.
 - **Which domain?** R2 needs a custom domain on the same Cloudflare account for production use and caching. JSON caching also needs to be switched on with a cache rule. Needed by Phase 5.
 - **How often do snapshots really change?** "Hourly" is an assumption for Forever, and whether the API supports "only if changed" requests is unconfirmed. Phase 2 measures both.
 - **What should tooltips show when BlackwaterForever is also loaded?** It draws its own Blackwater line from scanned prices. The starting point is to add ours as a separate line showing the snapshot's age. Phase 4 decides.
