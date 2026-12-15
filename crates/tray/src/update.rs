@@ -5,6 +5,7 @@ use crate::check::{self, Refused};
 use crate::data::{HouseData, read_back, render};
 use crate::folder::{self, GameFolder};
 use importator_format::{Current, History, ManifestHouse, Region, Ruleset, day};
+use rustls::crypto::CryptoProvider;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ureq::Agent;
 use ureq::http::{StatusCode, Uri};
+use ureq::tls::TlsConfig;
 
 /// The address of the folder with the published files, ending in a slash.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +75,13 @@ impl From<folder::Problem> for Problem {
     }
 }
 
+/// The usual library, aws-lc, needs a C compiler for musl to get into a static Linux program. This
+/// one builds with plain Clang.
+#[expect(deprecated, reason = "it only lacks post-quantum secrecy, and published prices are no secret")]
+fn encryption() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 /// What decides the contents of `Data.lua`, apart from the time it was written.
 #[derive(PartialEq)]
 struct Contents {
@@ -95,6 +104,7 @@ impl Updater {
     /// Gives up on a file after `timeout`.
     pub fn new(timeout: Duration) -> Self {
         let agent = Agent::config_builder()
+            .tls_config(TlsConfig::builder().unversioned_rustls_crypto_provider(encryption().into()).build())
             .max_redirects(0)
             .http_status_as_error(false)
             .timeout_global(Some(timeout))

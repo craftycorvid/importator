@@ -6,7 +6,7 @@ There is no public server yet, so for now it reads the files of an [importer-ser
 
 ## Building
 
-Linux, as one file without dependencies:
+Linux, as one file without dependencies. This needs Clang:
 
 ```sh
 rustup target add x86_64-unknown-linux-musl

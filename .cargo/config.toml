@@ -1,0 +1,8 @@
+# The static Linux build of importer-tray contains a little C code. Clang can build it without
+# installing a separate compiler for musl.
+[env]
+CC_x86_64_unknown_linux_musl = "clang"
+
+# The Windows build contains Microsoft's C runtime, so that nothing has to be installed first.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
