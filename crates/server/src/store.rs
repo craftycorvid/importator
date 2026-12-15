@@ -3,7 +3,7 @@
 
 use crate::reduce::Reduced;
 use crate::{Kind, Market, Result, markets};
-use importator_format::{Region, day};
+use importator_format::{Daily, Key, Region, day};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 
@@ -13,14 +13,17 @@ pub const KEEP_DAYS: u32 = 30;
 const VERSION: i64 = 1;
 
 // `market` is Market::id(). `daily` has the day before the item, so a snapshot only touches today's
-// part of the table and an expired day is one block.
+// part of the table and an expired day is one block. `house` holds the manifest as it was last
+// published. `file` has every file ever written and not yet deleted, and when it was replaced.
 const SCHEMA: &str = "
     CREATE TABLE list (market INTEGER, kind INTEGER, modified INTEGER NOT NULL, PRIMARY KEY (market, kind)) WITHOUT ROWID;
     CREATE TABLE price (market INTEGER, item INTEGER, bonus INTEGER, price INTEGER NOT NULL, day INTEGER NOT NULL,
         PRIMARY KEY (market, item, bonus)) WITHOUT ROWID;
     CREATE TABLE daily (market INTEGER, day INTEGER, item INTEGER, low INTEGER NOT NULL, high INTEGER NOT NULL,
         quantity INTEGER NOT NULL, PRIMARY KEY (market, day, item)) WITHOUT ROWID;
-    CREATE TABLE house (market INTEGER PRIMARY KEY, marked INTEGER NOT NULL, built INTEGER);
+    CREATE TABLE house (market INTEGER PRIMARY KEY, marked INTEGER NOT NULL, built INTEGER,
+        snapshot INTEGER, current TEXT, history TEXT);
+    CREATE TABLE file (path TEXT PRIMARY KEY, replaced INTEGER) WITHOUT ROWID;
 ";
 
 impl Market {
@@ -95,7 +98,8 @@ impl Store {
             "INSERT INTO list VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET modified = excluded.modified",
             params![id, kind as i64, modified],
         )?;
-        change.execute("INSERT INTO house VALUES (?, 1, NULL) ON CONFLICT DO UPDATE SET marked = 1", [id])?;
+        change
+            .execute("INSERT INTO house (market, marked) VALUES (?, 1) ON CONFLICT DO UPDATE SET marked = 1", [id])?;
         change.commit()?;
         Ok(true)
     }
@@ -114,6 +118,12 @@ impl Store {
         Ok(())
     }
 
+    /// Marks every house, for when the published folder is gone.
+    pub fn mark_all(&mut self) -> Result<()> {
+        self.db.execute("UPDATE house SET marked = 1", [])?;
+        Ok(())
+    }
+
     /// The houses that need new files.
     pub fn marked(&self) -> Result<Vec<Market>> {
         let mut statement = self.db.prepare("SELECT market FROM house WHERE marked")?;
@@ -122,11 +132,125 @@ impl Store {
     }
 }
 
+/// Rows of the `price` table: key, price and last seen day.
+pub type PriceRow = (Key, u64, u32);
+/// Rows of the `daily` table: day, item and prices.
+pub type DailyRow = (u32, u32, Daily);
+
+/// What the manifest says about one house.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub snapshot: u64,
+    pub current: String,
+    pub history: String,
+}
+
+/// Reading prices to publish, and keeping track of the published files.
+impl Store {
+    /// The older and the newer time of a house's two lists.
+    pub fn times(&self, market: Market) -> Result<Option<(u64, u64)>> {
+        let sql = "SELECT min(modified), max(modified) FROM list WHERE market = ?";
+        let (older, newer): (Option<u64>, Option<u64>) =
+            self.db.query_row(sql, [market.id()], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(older.zip(newer))
+    }
+
+    /// Current prices last seen on `from` or later.
+    pub fn prices(&self, market: Market, from: u32) -> Result<Vec<PriceRow>> {
+        let mut statement =
+            self.db.prepare("SELECT item, bonus, price, day FROM price WHERE market = ? AND day >= ?")?;
+        let rows = statement.query_map([market.id(), from.into()], |row| {
+            let bonus = Some(row.get(1)?).filter(|bonus| *bonus != 0);
+            Ok((Key { item: row.get(0)?, bonus }, row.get(2)?, row.get(3)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Daily rows on `from` or later, newest day first.
+    pub fn daily(&self, market: Market, from: u32) -> Result<Vec<DailyRow>> {
+        let mut statement = self.db.prepare(
+            "SELECT day, item, low, high, quantity FROM daily WHERE market = ? AND day >= ? ORDER BY day DESC, item",
+        )?;
+        let rows = statement.query_map([market.id(), from.into()], |row| {
+            Ok((row.get(0)?, row.get(1)?, Daily { low: row.get(2)?, high: row.get(3)?, quantity: row.get(4)? }))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The houses in the published manifest.
+    pub fn published(&self) -> Result<Vec<(Market, Entry)>> {
+        let mut statement = self.db.prepare("SELECT snapshot, current, history FROM house WHERE market = ?")?;
+        let mut published = Vec::new();
+        for market in markets() {
+            let entry = statement
+                .query_row([market.id()], |row| {
+                    let (snapshot, current, history): (Option<_>, Option<_>, Option<_>) =
+                        (row.get(0)?, row.get(1)?, row.get(2)?);
+                    Ok(snapshot.zip(current).zip(history))
+                })
+                .optional()?
+                .flatten();
+            if let Some(((snapshot, current), history)) = entry {
+                published.push((market, Entry { snapshot, current, history }));
+            }
+        }
+        Ok(published)
+    }
+
+    /// Notes files that are about to be written, so they are deleted even if this run never finishes.
+    /// Until `finish` says they are in use, they count as replaced.
+    pub fn note_files(&mut self, paths: &[&str], now: u64) -> Result<()> {
+        let change = self.db.transaction()?;
+        for path in paths {
+            change.execute("INSERT INTO file VALUES (?, ?) ON CONFLICT DO NOTHING", params![path, now])?;
+        }
+        change.commit()?;
+        Ok(())
+    }
+
+    /// Records a published manifest: these houses have new entries (or none, without prices) and are
+    /// no longer marked. Files that are no longer in use count as replaced from now on.
+    pub fn finish(&mut self, houses: &[(Market, Option<Entry>)], now: u64) -> Result<()> {
+        let change = self.db.transaction()?;
+        for (market, entry) in houses {
+            let entry = entry.as_ref();
+            change.execute(
+                "UPDATE house SET marked = 0, built = ?, snapshot = ?, current = ?, history = ? WHERE market = ?",
+                params![
+                    day(now),
+                    entry.map(|e| e.snapshot),
+                    entry.map(|e| &e.current),
+                    entry.map(|e| &e.history),
+                    market.id()
+                ],
+            )?;
+        }
+        let used =
+            "(SELECT current FROM house WHERE current NOT NULL UNION SELECT history FROM house WHERE history NOT NULL)";
+        change.execute(&format!("UPDATE file SET replaced = NULL WHERE path IN {used}"), [])?;
+        change
+            .execute(&format!("UPDATE file SET replaced = ? WHERE replaced IS NULL AND path NOT IN {used}"), [now])?;
+        change.commit()?;
+        Ok(())
+    }
+
+    /// Files that were replaced at `before` or earlier.
+    pub fn replaced_files(&self, before: u64) -> Result<Vec<String>> {
+        let mut statement = self.db.prepare("SELECT path FROM file WHERE replaced <= ?")?;
+        let rows = statement.query_map([before], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn forget_file(&mut self, path: &str) -> Result<()> {
+        self.db.execute("DELETE FROM file WHERE path = ?", [path])?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
     use crate::reduce::Offer;
-    use importator_format::Key;
 
     pub const HOUR: u64 = 3600;
     /// Midnight UTC at the start of a day.
@@ -153,6 +277,13 @@ pub mod tests {
         });
         rows.unwrap().map(|row| row.unwrap()).collect()
     }
+    impl Store {
+        pub fn oldest_day(&self) -> Result<Option<u32>> {
+            let sql = "SELECT min(day) FROM (SELECT day FROM daily UNION ALL SELECT day FROM price)";
+            Ok(self.db.query_row(sql, [], |row| row.get(0))?)
+        }
+    }
+
     fn prices(store: &Store) -> Vec<String> {
         query(store, "SELECT item, bonus, price, day FROM price ORDER BY market, item, bonus")
     }
