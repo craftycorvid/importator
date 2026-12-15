@@ -1,0 +1,210 @@
+# Importator: design
+
+## Overview
+
+Importator gives Auctionator on WoW: Forever up-to-date prices without the player having to scan. It takes Blizzard's auction snapshots for every Forever auction house, publishes them as small files, and has an addon answer Auctionator's price lookups from them. Auctionator's tooltips, selling tab and API then behave as if it had scanned recently.
+
+It is for any Forever player in the EU or US who uses Auctionator. One hosted instance serves everyone; players install a tray app and an addon.
+
+It should exist because nothing available does this combination:
+
+- Auctionator only knows what the player has scanned, and only for the ruleset and faction they scanned on.
+- Auctionator keeps one price per item for each ruleset and faction, so a scan at Blackwater (the neutral house) overwrites the faction's prices.
+- ForeverProfiteer delivers hourly prices through a desktop app, but to its own addon. Its Auctionator stand-in only runs when Auctionator is not installed.
+- BlackwaterForever separates Blackwater from faction prices, but only for prices the player scanned.
+
+## Goals and non-goals
+
+**Goals**
+
+- Cover every Forever auction house in the EU and US: Alliance, Horde and Blackwater for each of the five rulesets.
+- Auctionator reports a price for anything listed in the latest snapshot, through its normal tooltips, selling tab and API.
+- The newest price wins. A live scan from this session beats an older snapshot; a newer snapshot beats an old scan.
+- Prices follow the open auction house: Blackwater prices while a Blackwater auctioneer is open, faction prices the rest of the time. Tooltips show both.
+- Importator never writes snapshot prices to Auctionator's saved data, on disk or in memory. It also keeps the player's own Blackwater scans out of that data.
+- The tray app never reads or writes anything under `WTF/`.
+- Hosting stays within Cloudflare's free tier, apart from one small always-on machine for the poller.
+
+**Non-goals**
+
+- Any addon window, options panel or slash command. The only visible change is in tooltips.
+- A public Importator API. Other addons get the prices through Auctionator's API.
+- Sale rates, deal finding, market values or crafting profit.
+- A website, user accounts or a query API.
+- KR and TW, retail, and the Classic versions.
+- Hour-by-hour history. Auctionator's history works in days, so days are what we keep.
+- Price history longer than 30 days, which Blizzard's API terms rule out.
+
+## Architecture
+
+```
+Blizzard API ──hourly──> importer-server ──upload──> Cloudflare R2 + CDN
+                         (poller + SQLite)                   │
+                                                      JSON over HTTPS
+                                                             ▼
+Auctionator <──answers lookups── Importator <──reads── Importator_Data/Data.lua <──writes── importer-tray
+```
+
+### What we know about the API
+
+Blizzard has not documented the Forever auction API. The facts below come from player reports in November 2026 ([endpoints](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-api-what-works-so-far-plus-a-ts-client/60334), [house list](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-auction-api-what-do-the-5-sets-of-auction-house/60822)). Phase 2 starts by checking them against live responses.
+
+- Forever has no connected realms. Houses sit under a ruleset in the `dynamic-forever-{eu,us}` namespaces.
+- Every ruleset reportedly lists all 15 houses with identical data, so each house is fetched once, through any valid ruleset.
+- Each house has two lists: `/data/wow/ruleset/{id}/auctions/{house}` and the same path plus `/commodities`. A busy house is about 9 MB.
+
+| Ruleset | Alliance | Horde | Blackwater |
+|---|---|---|---|
+| PvP | 110 | 113 | 116 |
+| Normal | 111 | 114 | 117 |
+| Hardcore | 112 | 115 | 118 |
+| RP | 119 | 120 | 121 |
+| RP-PvP | 123 | 124 | 125 |
+
+The Hardcore houses were reported empty. They are polled like the others, so they start working when they fill up.
+
+### importer-server
+
+A Rust program that runs continuously on one Linux machine. It accepts no inbound connections, so it can sit behind a home router.
+
+1. Fetches both lists for all 30 houses (15 per region), skipping any that have not changed.
+2. Reduces each house to a lowest unit price and total quantity per key. A key is an item ID, or an item ID plus a suffix bonus ID for "of the Monkey"-style gear. Bid-only auctions are ignored.
+3. Updates SQLite: the current price per key, and one row per key per day with the low, high and largest quantity seen. These are the three values Auctionator keeps in its own history.
+4. Deletes anything older than 30 days.
+5. Uploads the new files, then the manifest that points to them.
+
+Published files:
+
+| File | Contents | Changes |
+|---|---|---|
+| `v1/manifest.json` | Every house with its region, ruleset, faction, snapshot time and file names | Every snapshot |
+| `v1/{region}/{house}/current-*.json` | Current price and quantity, plus today's low and high | Every snapshot |
+| `v1/{region}/{house}/history-*.json` | Daily low, high and quantity for past days | Once a day |
+
+Each version of a house file gets a new name, so it can be cached indefinitely and nothing needs purging. Old versions are deleted after a day.
+
+### importer-tray
+
+A Rust app with a tray icon and menu and no main window. The player picks their `_forever_` folder, region and rulesets. About once an hour, at a random offset, it downloads the manifest and any changed files for those houses. It then writes the data addon.
+
+- It writes only `Interface/AddOns/Importator_Data/`, and only two files there: the TOC and `Data.lua`. It refuses to write if that path resolves anywhere else, for example through a symlink.
+- `Data.lua` is a plain table assigned to `IMPORTATOR_DATA`. The tray builds it from parsed numbers and checked keys, never from text the server supplied.
+- It writes to a temporary file and renames it, so the game never loads half a file.
+- It empties data older than 30 days if it cannot refresh it.
+
+The tray uses the `tray-icon` crate with its `ksni` option on Linux, which talks to the desktop over D-Bus and avoids GTK. That makes a fully static Linux build realistic. Windows gets a single `.exe`. On macOS, a single binary that links only system frameworks is the closest equivalent.
+
+### Importator (the addon)
+
+It depends on Auctionator and loads `Importator_Data` first when present. Auctionator creates its price database during `PLAYER_LOGIN`; Importator hooks the end of that step, picks its houses and attaches itself.
+
+- **Picking houses:** it uses the game's ruleset flags, the character's faction and the region. It does not use realm names, because ForeverProfiteer's code notes that most Forever installs report none. References to other houses are dropped to free memory.
+- **Answering lookups:** it wraps four read methods on the `Auctionator.Database` object: `GetPrice`, `GetPriceAge`, `GetMeanPrice` and `GetPriceHistory`. In version 359, every price Auctionator shows or returns goes through these. The wrappers read both sources and write to neither.
+- **Deciding what is newest:** Auctionator stores the day of a scan but not the time. Importator notes the time of each price saved this session. Prices from earlier sessions count as the start of the day they were scanned.
+- **Blackwater reads:** they follow the auctioneer window and return to faction prices when it closes.
+- **Blackwater scans:** prices saved while a Blackwater auctioneer is the last one opened go to Importator's own saved data instead of Auctionator's. This outlasts the window, because Auctionator keeps processing a scan after it closes. If BlackwaterForever is loaded, it already does this, so Importator leaves it alone.
+- **Suffixes:** Auctionator numbers suffixes itself and has two numbers for some, such as "of Intellect". Importator matches them by suffix name at runtime, using Auctionator's own tables.
+- **Failing safely:** these are Auctionator internals and can change. If a method it needs is missing, Importator prints one chat line and does nothing else.
+
+### Size and cost
+
+| Quantity | Estimate | Basis |
+|---|---|---|
+| Keys for one busy ruleset in one region | about 100,000 | Counted in an installed ForeverProfiteer data file covering the three PvP houses |
+| `Data.lua` for one ruleset | 20 MB budget | That file is 17.6 MB and the client loads it |
+| Daily rows in SQLite | at most 24 million | Four populated rulesets, two regions, 30 days, all as busy as PvP |
+| R2 writes | about 23,000 a month | Free tier allows 1 million |
+| R2 reads per always-on tray app | about 3,000 a month | Free tier allows 10 million, so roughly 3,300 users before any CDN caching |
+
+### Key decisions
+
+**Publish files instead of running a query API.** Players never reach our database, so a traffic spike only hits cached files. If the poller is down, the last files stay available.
+*Rejected: a live query API.* It allows smaller downloads and open-ended queries, but needs rate limiting and monitoring from day one, and no goal needs it. It could be added later on the same database.
+*Rejected: having the server generate the Lua file.* The tray would be simpler, but a compromised server could run code in every player's game client.
+
+**Host files on Cloudflare R2, and run the poller elsewhere.** R2's free tier covers the traffic and has no bandwidth charge.
+*Rejected: running the poller on Workers' free plan.* Each run gets [10 ms of CPU](https://developers.cloudflare.com/workers/platform/limits/). Parsing and reducing one synthetic 11 MB house took about 35 ms on a fast desktop CPU. D1, Cloudflare's SQLite service, also allows only [100,000 row writes a day](https://developers.cloudflare.com/d1/platform/pricing/) for free, which one busy ruleset would use in a single snapshot.
+
+**Answer Auctionator's lookups instead of writing to its database.**
+*Rejected: calling Auctionator's `SetPrice` for each price.* It is simple, but the prices would be saved in Auctionator's file, which is the corruption this project must avoid.
+*Rejected: replacing `Auctionator.Database` with a merged copy.* It doubles memory use, and real scans would have to be copied back.
+*Rejected: editing `SavedVariables/Auctionator.lua` from the tray.* The game overwrites that file at logout.
+
+**Keep prices in a separate `Importator_Data` addon.** The tray owns the whole folder, so addon managers cannot wipe the prices when they update Importator.
+*Rejected: a data file inside the Importator folder,* for that reason.
+
+**Rust for both programs, in one workspace.** They share the file format types, so the two ends cannot drift apart.
+*Rejected: Electron or Tauri for the tray.* A menu and a folder picker do not need a web view.
+
+**Follow Blizzard's [API terms](https://www.blizzard.com/en-us/legal/a2989b50-5f16-43b1-abec-2ae17cc09dd6/blizzard-developer-api-terms-of-use).** Data is kept for at most 30 days. The terms do not say whether daily summaries count, so we assume they do. Auctionator uses 21 days by default, so little is lost. The API key stays on the poller machine, nothing is sold or paywalled, and the tray, addon and README credit Blizzard as the source without implying endorsement.
+
+**License everything as GPL-3.0-or-later.** This covers the server, tray app and addon. BlackwaterForever is GPL-3.0-only, so copying its code would remove the "or later" option for the combined addon. We use the same idea but write our own code.
+
+## Phased plan
+
+### Phase 1: Addon answers from a hand-made file (`not started`)
+
+**Goal:** prove that Auctionator can be fed without touching its saved data. This is the riskiest assumption, and it needs no server.
+
+**Deliverables:** the Importator addon with faction prices only, a small hand-written `Importator_Data`, and tests that run outside the game.
+
+**Done when:**
+- An item Auctionator has never seen shows the hand-written price in its tooltip and through `Auctionator.API.v1`.
+- Scanning that item live replaces the price immediately.
+- After a session with no scans, the decoded contents of Auctionator's saved price table are unchanged.
+- We know whether `/reload` picks up a changed `Data.lua` or a restart is needed.
+
+### Phase 2: Server collects and publishes to a folder (`not started`)
+
+**Goal:** real prices for every house, written to a local folder.
+
+**Deliverables:** a recorded check of the API facts above, then importer-server with polling, SQLite, 30-day deletion and file output.
+
+**Done when:**
+- It runs for 48 hours unattended and publishes every populated EU and US house.
+- For at least one ruleset, the prices of several common items match the in-game auction house, which confirms the house mapping.
+- A test with a shifted clock shows that nothing older than 30 days remains.
+
+### Phase 3: Tray app connects the two (`not started`)
+
+**Goal:** real prices in the game with no manual steps.
+
+**Deliverables:** importer-tray for Linux and Windows, reading from a locally served copy of the Phase 2 files.
+
+**Done when:**
+- On a clean setup, choosing a folder, region and ruleset leads to real prices in Auctionator's tooltips.
+- Tests show it refuses to write outside `Importator_Data`, including through a symlink.
+- Malformed or hostile JSON never produces a `Data.lua` containing anything but the expected table.
+
+### Phase 4: Blackwater (`not started`)
+
+**Goal:** the two markets stay separate everywhere in Auctionator.
+
+**Deliverables:** Blackwater reads, scan diversion and the second tooltip line.
+
+**Done when:**
+- The selling tab suggests Blackwater prices at a Blackwater auctioneer and faction prices at a faction one.
+- Tooltips show both prices wherever the player is.
+- A full scan at Blackwater leaves Auctionator's saved faction prices unchanged, even if the window is closed midway.
+- It works with and without BlackwaterForever installed.
+
+### Phase 5: Public release (`not started`)
+
+**Goal:** a stranger can install it and it works.
+
+**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, an addon package, and install instructions with Blizzard attribution.
+
+**Done when:**
+- Someone who has not seen the project gets prices in game using only the README.
+- A week of real use stays inside the free tier.
+- Stopping the poller triggers the alert and breaks nothing for players.
+
+## Open questions
+
+- **Where does the poller run?** It needs an always-on Linux machine with outbound internet. A home machine is free; a small VPS is more dependable. Needed by Phase 5.
+- **Which domain?** R2 needs a custom domain on the same Cloudflare account for production use and caching. JSON caching also needs to be switched on with a cache rule. Needed by Phase 5.
+- **How often do snapshots really change?** "Hourly" is an assumption for Forever, and whether the API supports "only if changed" requests is unconfirmed. Phase 2 measures both.
+- **What should tooltips show when BlackwaterForever is also loaded?** It draws its own Blackwater line from scanned prices. The starting point is to add ours as a separate line showing the snapshot's age. Phase 4 decides.
+- **Does history for suffixed gear fit the 20 MB budget?** Suffixes are most of the keys. If it does not fit, they keep their current price and lose daily history.
+- **Do Blizzard's addon rules affect this?** The policy page could not be loaded while writing this. Check it before Phase 5.
+- **Are unsigned builds acceptable?** Windows and macOS warn about unsigned apps, and signing costs money. Whether Forever has a macOS client should be checked first.
