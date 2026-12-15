@@ -6,4 +6,8 @@ pub mod data;
 #[cfg(test)]
 mod fake;
 pub mod folder;
+pub mod schedule;
+pub mod settings;
+pub mod status;
 pub mod update;
+pub mod worker;

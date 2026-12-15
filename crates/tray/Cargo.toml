@@ -8,6 +8,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono.workspace = true
 importator-format = { path = "../format" }
 serde.workspace = true
 serde_json.workspace = true
