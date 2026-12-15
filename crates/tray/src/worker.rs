@@ -9,6 +9,8 @@ use crate::settings::Settings;
 use crate::status::State;
 use crate::update::{Choice, Problem, Updated, Updater};
 use importator_format::{Region, day};
+use std::io::ErrorKind;
+use std::path::Path;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -32,6 +34,12 @@ pub struct Worker {
     schedule: Schedule,
     updater: Updater,
     state: State,
+    /// Whether the player asked for the next update, by a click or by choosing something else.
+    asked: bool,
+    /// The folder with the prices.
+    home: Option<GameFolder>,
+    /// Folders that had them before and still have to be emptied.
+    left: Vec<GameFolder>,
     /// The folder and day for which the data file's age was last checked.
     aged: Option<(GameFolder, u32)>,
     clock: Clock,
@@ -42,7 +50,9 @@ impl Worker {
     /// `offset` is how many seconds after the full hour updates happen.
     pub fn new(settings: Settings, offset: u64, timeout: Duration, clock: Clock, show: Show) -> Self {
         let (schedule, updater) = (Schedule::new(offset), Updater::new(timeout));
-        Worker { settings, schedule, updater, state: State::default(), aged: None, clock, show }
+        let home = settings.folder.as_deref().and_then(|folder| GameFolder::find(folder).ok());
+        let (state, left) = (State::default(), Vec::new());
+        Worker { settings, schedule, updater, state, asked: false, home, left, aged: None, clock, show }
     }
 
     /// Works until the sender is gone.
@@ -66,6 +76,7 @@ impl Worker {
             self.settings = settings;
             self.aged = None;
         }
+        self.asked = true;
         self.schedule.hurry();
     }
 
@@ -84,6 +95,8 @@ impl Worker {
                 }
             }
         }
+        let left = std::mem::take(&mut self.left);
+        self.left = left.into_iter().filter(|old| old.data().is_some() && self.empty(old, now).is_err()).collect();
         if let Some(Ok(folder)) = self.settings.folder.as_deref().map(GameFolder::find) {
             self.state.missing_addon = folder.missing_addon();
             self.check_age(folder, now);
@@ -100,18 +113,41 @@ impl Worker {
             Ok(Updated { new_addon, .. }) => {
                 self.schedule.succeeded(now);
                 self.state.updated = Some(now);
-                self.state.restart = new_addon;
+                // Clicks in the menu often follow right after the first update, so they don't end this.
+                self.state.restart = new_addon || self.state.restart && self.asked;
                 self.state.problem = None;
+                self.asked = false;
                 self.aged = None;
+                self.move_to(&choice.folder);
             }
-            Err(problem) => {
-                match problem {
-                    Problem::Folder(folder::Problem::Busy) => self.schedule.was_busy(now),
-                    _ => self.schedule.failed(now),
+            Err(mut problem) => {
+                let busy = Problem::Folder(folder::Problem::Busy);
+                if problem != busy || !self.schedule.was_busy(now) {
+                    self.schedule.failed(now);
+                    if problem == busy {
+                        problem = Problem::Folder(folder::Problem::Write(ErrorKind::PermissionDenied));
+                    }
                 }
                 self.state.problem = Some(problem);
             }
         }
+    }
+
+    /// Notes which folder has the prices now. The one before it won't be renewed any more.
+    fn move_to(&mut self, folder: &Path) {
+        let Ok(folder) = GameFolder::find(folder) else { return };
+        self.left.retain(|left| *left != folder);
+        if let Some(old) = self.home.replace(folder.clone())
+            && old != folder
+        {
+            self.left.push(old);
+        }
+    }
+
+    /// Replaces the prices in a folder with an empty file.
+    fn empty(&self, folder: &GameFolder, now: u64) -> Result<(), folder::Problem> {
+        let region = self.settings.region.unwrap_or(Region::Us); // doesn't matter without houses
+        folder.install(&render(region, &[], now)).map(|_| ())
     }
 
     /// Notes how old the prices in the data file are, and empties it when it is too old. Once a day
@@ -133,8 +169,7 @@ impl Worker {
             None => true, // it could be of any age
         };
         if expired {
-            let region = self.settings.region.unwrap_or(Region::Us); // doesn't matter without houses
-            if let Err(problem) = folder.install(&render(region, &[], now)) {
+            if let Err(problem) = self.empty(folder, now) {
                 self.state.problem = Some(Problem::Folder(problem));
                 return;
             }
@@ -249,6 +284,66 @@ mod tests {
         // The next update ends the request to restart the game.
         let state = setup.tick_at(NOW + OFFSET);
         assert_eq!(state, State { updated: Some(NOW + OFFSET), snapshot, ..State::default() });
+    }
+
+    #[test]
+    fn the_request_to_restart_outlasts_clicks_in_the_menu() {
+        let mut setup = Setup::new();
+        assert!(setup.tick_at(NOW).restart);
+        let settings = Setup::settings(&setup.game, &setup.fake);
+        let rulesets = vec![Ruleset::PvP, Ruleset::Normal];
+        setup.worker.handle(Command::Settings(Settings { rulesets, ..settings }));
+        assert!(setup.tick_at(NOW + 10).restart);
+        setup.break_server();
+        setup.worker.handle(Command::UpdateNow);
+        assert!(setup.tick_at(NOW + 20).restart);
+        setup.repair_server();
+        setup.worker.handle(Command::UpdateNow);
+        assert!(setup.tick_at(NOW + 30).restart);
+        assert!(!setup.tick_at(NOW + OFFSET).restart, "the next hourly update ends it");
+    }
+
+    #[test]
+    fn a_folder_that_is_no_longer_used_is_emptied() {
+        let mut setup = Setup::new();
+        setup.tick_at(NOW);
+        let settings = Setup::settings(&setup.game, &setup.fake);
+
+        // Not yet while the new folder doesn't work: it may have been a wrong click.
+        let wrong = Settings { folder: Some(setup.game.path("_retail_")), ..settings.clone() };
+        setup.worker.handle(Command::Settings(wrong));
+        setup.tick_at(NOW + 10);
+        assert!(setup.written().unwrap().snapshot.is_some());
+
+        let other = Game::installed();
+        let before = setup.game.listing();
+        setup.worker.handle(Command::Settings(Settings { folder: Some(other.path("_forever_")), ..settings.clone() }));
+        let state = setup.tick_at(NOW + 20);
+        assert!(other.data().unwrap().contains("{ id ="));
+        assert!(state.snapshot.is_some());
+        assert_eq!(setup.written(), Some(Written { at: NOW + 20, snapshot: None }));
+        assert_eq!(changes(&before, &setup.game.listing()), ["Importator_Data/Data.lua"]);
+
+        // Going back works too.
+        setup.worker.handle(Command::Settings(settings));
+        setup.tick_at(NOW + 30);
+        assert!(setup.written().unwrap().snapshot.is_some());
+        assert!(!other.data().unwrap().contains("{ id ="));
+    }
+
+    #[test]
+    fn the_folder_from_before_a_restart_is_emptied_too() {
+        let mut setup = Setup::new();
+        setup.tick_at(NOW);
+        setup.restart();
+        setup.break_server();
+        setup.tick_at(NOW + 10);
+        setup.repair_server();
+        let other = Game::installed();
+        let settings = Setup::settings(&setup.game, &setup.fake);
+        setup.worker.handle(Command::Settings(Settings { folder: Some(other.path("_forever_")), ..settings }));
+        setup.tick_at(NOW + 20);
+        assert_eq!(setup.written().unwrap().snapshot, None);
     }
 
     #[test]
@@ -427,6 +522,19 @@ mod tests {
         drop(reading);
         let state = setup.tick_at(NOW + DAY + 4 * MINUTE);
         assert_eq!((state.problem, state.updated), (None, Some(NOW + DAY + 4 * MINUTE)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_stays_in_use_becomes_a_problem() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut setup = Setup::new();
+        setup.tick_at(NOW);
+        let path = setup.game.path("_forever_/Interface/AddOns/Importator_Data/Data.lua");
+        let _reading = std::fs::File::options().read(true).share_mode(1).open(path).unwrap();
+        assert_eq!(setup.asked(NOW + DAY, 60), [0, 1, 2, 3, 4, 5, 10, 20, 40]);
+        let expected = folder::Problem::Write(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(setup.state().problem, Some(Problem::Folder(expected)));
     }
 
     #[test]

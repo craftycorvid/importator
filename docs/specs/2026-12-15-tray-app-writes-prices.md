@@ -50,9 +50,10 @@ The chosen folder must be named `_forever_` and contain `Interface/AddOns`. Choo
 - The app writes only `Interface/AddOns/Importator_Data/Importator_Data.toc` and `Data.lua`, plus a temporary file in the same folder. It never opens anything under `WTF/`.
 - Before each write it resolves the real path. If `Interface`, `AddOns` or `Importator_Data` is a link to somewhere else, it refuses and says so.
 - It writes to a new temporary file and renames it. A link in place of `Data.lua` or the temporary file is replaced, not followed.
-- If the game is reading the file at that moment and Windows refuses the rename, it tries again a minute later.
+- If the game is reading the file at that moment and Windows refuses the rename, it tries again every minute. After five minutes this counts as a problem like any other.
+- When prices have been written to another game folder, the file in the old one is emptied, because it won't be updated any more.
 
-The `.toc` file needs the game's current interface number, or the game marks the addon as out of date after a patch. The app copies that number from Importator's own `.toc`, and uses 16001 if it can't. The game only finds a new addon folder when it starts, so after creating the folder the status line asks for one restart, until the next update. After that, `/reload` is enough.
+The `.toc` file needs the game's current interface number, or the game marks the addon as out of date after a patch. The app copies that number from Importator's own `.toc`, and uses 16001 if it can't. The game only finds a new addon folder when it starts, so after creating the folder the status line asks for one restart, until the next hourly update. After that, `/reload` is enough.
 
 ### What goes into `Data.lua`
 

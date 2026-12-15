@@ -14,12 +14,14 @@ pub struct Schedule {
     offset: u64,
     next: u64,
     failures: usize,
+    /// How often in a row the file was in use.
+    busy: u32,
 }
 
 impl Schedule {
     /// `offset` is how many seconds after the full hour updates happen. Updates are due at once.
     pub fn new(offset: u64) -> Self {
-        Schedule { offset: offset % HOUR, next: 0, failures: 0 }
+        Schedule { offset: offset % HOUR, next: 0, failures: 0, busy: 0 }
     }
 
     /// Nothing is ever planned two hours ahead, unless the clock was set back since.
@@ -34,6 +36,7 @@ impl Schedule {
 
     pub fn succeeded(&mut self, now: u64) {
         self.failures = 0;
+        self.busy = 0;
         let earliest = now + DISTANCE;
         self.next = earliest + (self.offset + HOUR - earliest % HOUR) % HOUR;
     }
@@ -43,9 +46,12 @@ impl Schedule {
         self.failures += 1;
     }
 
-    /// The file was in use. That rarely lasts, so this doesn't count as a failure.
-    pub fn was_busy(&mut self, now: u64) {
+    /// The file was in use. That rarely lasts, so this doesn't count as a failure. Returns false
+    /// when it has lasted too long for that.
+    pub fn was_busy(&mut self, now: u64) -> bool {
         self.next = now + 60;
+        self.busy += 1;
+        self.busy <= 5
     }
 }
 
@@ -88,8 +94,16 @@ mod tests {
     }
 
     #[test]
-    fn a_file_in_use_is_retried_every_minute() {
-        assert_eq!(minutes(&mut Schedule::new(25 * 60), 4, Schedule::was_busy), [0, 1, 2, 3]);
+    fn a_file_in_use_is_retried_every_minute_for_a_while() {
+        let busy = |schedule: &mut Schedule, now| {
+            if !schedule.was_busy(now) {
+                schedule.failed(now);
+            }
+        };
+        let mut schedule = Schedule::new(25 * 60);
+        assert_eq!(minutes(&mut schedule, 60, busy), [0, 1, 2, 3, 4, 5, 10, 20, 40]);
+        schedule.succeeded(START);
+        assert!(schedule.was_busy(START), "a success starts over");
     }
 
     #[test]
