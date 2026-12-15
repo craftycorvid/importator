@@ -144,5 +144,7 @@ The second link must be removed before Phase 3, because the tray app will refuse
 
 ## Open questions
 
-- **Do the region and ruleset checks work as expected in the Forever client?** Auctionator relies on the same ruleset flags, but nothing we have read confirms the region number. Criterion 12 covers both for one character only. The other rulesets are tested outside the game.
-- **How noticeable is the merge at login?** The prototype took 64 ms for one full-size house outside the game. Criterion 16 is the first measurement in the client. If it causes a visible hitch, the merge can be split into steps, at the cost of a brief moment without prices.
+None. The in-game checks on 15 December 2026 answered both:
+
+- **Region and ruleset checks** work on a US PvP character. The other rulesets and the EU are tested outside the game only.
+- **The merge at login** caused no reported problems with the full-size file.

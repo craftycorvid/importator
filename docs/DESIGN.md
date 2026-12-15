@@ -92,6 +92,7 @@ A Rust app with a tray icon and menu and no main window. The player picks their 
 - `Data.lua` assigns one table to `IMPORTATOR_DATA`. Each house's prices sit in their own function, because Lua 5.1 limits how many distinct values one function can hold. The tray builds the file from parsed numbers and checked keys, never from text the server supplied.
 - It writes to a temporary file and renames it, so the game never loads half a file.
 - It empties data older than 30 days if it cannot refresh it.
+- The game picks up a changed `Data.lua` on `/reload`, without a restart (checked in Phase 1).
 
 The tray uses the `tray-icon` crate with its `ksni` option on Linux, which talks to the desktop over D-Bus and avoids GTK. That makes a fully static Linux build realistic. Windows gets a single `.exe`. On macOS, a single binary that links only system frameworks is the closest equivalent.
 
@@ -145,7 +146,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 ## Phased plan
 
-### Phase 1: Addon answers from a hand-made file (`in progress`)
+### Phase 1: Addon answers from a hand-made file (`done`)
 
 **Goal:** prove that Auctionator can be fed without touching its saved data. This is the riskiest assumption, and it needs no server.
 
