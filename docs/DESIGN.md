@@ -48,11 +48,12 @@ Auctionator <──answers lookups── Importator <──reads── Importato
 
 ### What we know about the API
 
-Blizzard has not documented the Forever auction API. The facts below come from player reports in November 2026 ([endpoints](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-api-what-works-so-far-plus-a-ts-client/60334), [house list](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-auction-api-what-do-the-5-sets-of-auction-house/60822)). Phase 2 starts by checking them against live responses.
+Blizzard has not documented the Forever auction API. These facts were checked against the live API on 15 December 2026; the [Phase 2 spec](specs/2026-12-15-server-publishes-prices.md) has the details.
 
 - Forever has no connected realms. Houses sit under a ruleset in the `dynamic-forever-{eu,us}` namespaces.
-- Every ruleset reportedly lists all 15 houses with identical data, so each house is fetched once, through any valid ruleset.
-- Each house has two lists: `/data/wow/ruleset/{id}/auctions/{house}` and the same path plus `/commodities`. A busy house is about 9 MB.
+- Every ruleset lists the same 15 houses with the same auctions, so each house is fetched once, through any valid ruleset.
+- Each house has two lists: `/data/wow/ruleset/{id}/auctions/{house}` and the same path plus `/commodities`. The largest is about 20 MB, or 2 MB compressed.
+- The API can be asked to send a list only if it changed.
 
 | Ruleset | Alliance | Horde | Blackwater |
 |---|---|---|---|
@@ -62,15 +63,15 @@ Blizzard has not documented the Forever auction API. The facts below come from p
 | RP | 119 | 120 | 121 |
 | RP-PvP | 123 | 124 | 125 |
 
-The Hardcore houses were reported empty. They are polled like the others, so they start working when they fill up.
+US house 113 is confirmed as PvP Horde by in-game scans. The RP and RP-PvP rows come from [one forum post](https://us.forums.blizzard.com/en/blizzard/t/wow-forever-auction-api-what-do-the-5-sets-of-auction-house/60822) and could be the wrong way round. The Hardcore houses are empty. They are polled like the others, so they start working when they fill up.
 
 ### importer-server
 
-A Rust program that runs continuously on one Linux machine. It accepts no inbound connections, so it can sit behind a home router.
+A Rust program on one Linux machine, started every 5 minutes by a timer. Each run does one pass and exits. It accepts no inbound connections, so it can sit behind a home router.
 
 1. Fetches both lists for all 30 houses (15 per region), skipping any that have not changed.
-2. Reduces each house to a lowest unit price and total quantity per key. A key is an item ID, or an item ID plus a suffix bonus ID for "of the Monkey"-style gear. Bid-only auctions are ignored.
-3. Updates SQLite: the current price per key, and one row per key per day with the low, high and largest quantity seen. These are the three values Auctionator keeps in its own history.
+2. Reduces each house to a lowest unit price and total quantity per key. A key is an item ID, or an item ID plus a suffix bonus ID for "of the Monkey"-style gear. Several bonus IDs can share a suffix name; the lowest one is used, because Auctionator does not know them all. Bid-only auctions are ignored.
+3. Updates SQLite: the current price per key, and for plain items one row per day with the low, high and largest quantity seen. These are the three values Auctionator keeps in its own history.
 4. Deletes anything older than 30 days.
 5. Uploads the new files, then the manifest that points to them.
 
@@ -79,8 +80,8 @@ Published files:
 | File | Contents | Changes |
 |---|---|---|
 | `v1/manifest.json` | Every house with its region, ruleset, faction, snapshot time and file names | Every snapshot |
-| `v1/{region}/{house}/current-*.json` | Current price and quantity, plus today's low and high | Every snapshot |
-| `v1/{region}/{house}/history-*.json` | Daily low, high and quantity for past days | Once a day |
+| `v1/{region}/{house}/current-*.json` | Current price and the day it was last seen, plus today's low, high and quantity for plain items | Every snapshot |
+| `v1/{region}/{house}/history-*.json` | Daily low, high and quantity of plain items for past days | Once a day |
 
 Each version of a house file gets a new name, so it can be cached indefinitely and nothing needs purging. Old versions are deleted after a day.
 
@@ -113,10 +114,10 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 | Quantity | Estimate | Basis |
 |---|---|---|
-| Keys for one busy ruleset in one region | about 100,000 | Counted in an installed ForeverProfiteer data file covering the three PvP houses |
+| Keys for one busy ruleset in one region | about 75,000 listed at once | Counted in the live EU data |
 | `Data.lua` for one ruleset | 20 MB budget | That file is 17.6 MB and the client loads it |
 | Addon memory | about 32 MB per merged house | Prototype, with 21 days of history for plain items and one day for suffixed gear |
-| Daily rows in SQLite | at most 24 million | Four populated rulesets, two regions, 30 days, all as busy as PvP |
+| Daily rows in SQLite | about 4 million | 121,968 plain items listed across all houses, 30 days |
 | R2 writes | about 23,000 a month | Free tier allows 1 million |
 | R2 reads per always-on tray app | about 3,000 a month | Free tier allows 10 million, so roughly 3,300 users before any CDN caching |
 
@@ -128,6 +129,9 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 **Host files on Cloudflare R2, and run the poller elsewhere.** R2's free tier covers the traffic and has no bandwidth charge.
 *Rejected: running the poller on Workers' free plan.* Each run gets [10 ms of CPU](https://developers.cloudflare.com/workers/platform/limits/). Parsing and reducing one synthetic 11 MB house took about 35 ms on a fast desktop CPU. D1, Cloudflare's SQLite service, also allows only [100,000 row writes a day](https://developers.cloudflare.com/d1/platform/pricing/) for free, which one busy ruleset would use in a single snapshot.
+
+**Start the server from a timer instead of keeping it running.** A crash, hang or reboot cannot leave it stuck, because the next run starts fresh. Running it by hand does exactly the same thing.
+*Rejected: an always-running program.* It would have to handle hangs, sleep and reconnecting itself, and would still need something to restart it.
 
 **Give Auctionator a merged copy of its price table.** Every reader sees the prices, including addons that skip Auctionator's API, and the saved table stays clean. The cost is about 32 MB per house and a short merge at login.
 *Rejected: intercepting each price lookup.* It uses less memory, but addons that read the live table directly would miss our prices, and we would have to rewrite Auctionator's age, average and history code.
@@ -158,7 +162,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 - After a session with no scans, the decoded contents of Auctionator's saved price table are unchanged.
 - We know whether `/reload` picks up a changed `Data.lua` or a restart is needed.
 
-### Phase 2: Server collects and publishes to a folder (`not started`)
+### Phase 2: Server collects and publishes to a folder (`in progress`)
 
 **Goal:** real prices for every house, written to a local folder.
 
@@ -205,9 +209,10 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 ## Open questions
 
-- **Where does the poller run?** It needs an always-on Linux machine with outbound internet. A home machine is free; a small VPS is more dependable. Needed by Phase 5.
+- **Where does the poller run permanently?** Phase 2 uses the developer's PC. After that it needs an always-on Linux machine with outbound internet. A home machine is free; a small VPS is more dependable. Needed by Phase 5.
+- **Are the RP and RP-PvP houses the right way round?** Compare a few prices on an RP character before the public release.
 - **Which domain?** R2 needs a custom domain on the same Cloudflare account for production use and caching. JSON caching also needs to be switched on with a cache rule. Needed by Phase 5.
-- **How often do snapshots really change?** "Hourly" is an assumption for Forever, and whether the API supports "only if changed" requests is unconfirmed. Phase 2 measures both.
+- **How often do snapshots really change?** "Hourly" is an assumption for Forever. Phase 2 measures it.
 - **What should tooltips show when BlackwaterForever is also loaded?** It draws its own Blackwater line from scanned prices. The starting point is to add ours as a separate line showing the snapshot's age. Phase 4 decides.
 - **Can suffixed gear have daily history?** Suffixes are most of the keys. With them, a test file for one ruleset grew from 8 MB to 29 MB, over the budget, and memory from 34 MB to 87 MB per house. Until that is solved they have a price and its age, but only one day of history.
 - **Do Blizzard's addon rules affect this?** The policy page could not be loaded while writing this. Check it before Phase 5.
