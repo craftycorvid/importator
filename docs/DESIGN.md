@@ -202,7 +202,7 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 
 **Goal:** a stranger can install it and it works.
 
-**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, a check on a real Windows PC, an addon package, and install instructions with Blizzard attribution.
+**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, a check on a real Windows PC (Wine can't open the icon's menu, and the folder picker and virus scanners are untested there), an addon package, and install instructions with Blizzard attribution.
 
 **Done when:**
 - Someone who has not seen the project gets prices in game using only the README.
