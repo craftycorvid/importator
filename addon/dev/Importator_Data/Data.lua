@@ -21,7 +21,7 @@ end
 
 IMPORTATOR_DATA = {
   format = 1,
-  region = "EU", -- change to "US" when playing there
+  region = "US", -- change to "EU" when playing there
   written = time(),
   houses = {
     { id = 110, ruleset = "PvP", faction = "Alliance", snapshot = time() - 3600, items = Items },

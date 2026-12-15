@@ -14,7 +14,7 @@ return function(T)
   for _, faction in ipairs({ "Alliance", "Horde" }) do
     test("samples: the hand-written file works for " .. faction .. ", whatever the date", function()
       for _, day in ipairs({ 2540, 2900 }) do
-        local client = Client.new(T.auctionator, { faction = faction, now = Client.EPOCH + day * 86400 + 12 * 3600,
+        local client = Client.new(T.auctionator, { region = 1, faction = faction, now = Client.EPOCH + day * 86400 + 12 * 3600,
           items = { [15231] = { name = "Sample", gear = true } } })
         client:loadAddon(T.repo .. "/addon/dev/Importator_Data", "Importator_Data")
         local API = login(client)
