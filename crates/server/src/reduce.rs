@@ -3,11 +3,14 @@
 
 use crate::suffixes::Suffixes;
 use importator_format::Key;
-use serde::de::{SeqAccess, Visitor};
+use serde::de::{Error, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::io::{BufReader, Read};
+
+/// The game counts in floating point, which is exact up to here. Larger numbers are not real prices.
+const MAX_NUMBER: u64 = 1 << 53;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Offer {
@@ -20,7 +23,7 @@ pub struct Offer {
 impl Offer {
     fn merge(&mut self, other: Offer) {
         self.price = self.price.min(other.price);
-        self.quantity = self.quantity.saturating_add(other.quantity);
+        self.quantity = self.quantity.saturating_add(other.quantity).min(MAX_NUMBER);
     }
 }
 
@@ -90,6 +93,9 @@ impl<'de> Deserialize<'de> for Offers {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Offers, A::Error> {
                 let mut offers = HashMap::new();
                 while let Some(Auction { item, quantity, buyout, unit_price }) = seq.next_element()? {
+                    if [quantity, buyout.unwrap_or(0), unit_price.unwrap_or(0)].iter().any(|n| *n > MAX_NUMBER) {
+                        return Err(A::Error::custom("a price or quantity is impossibly large"));
+                    }
                     if item.id == 0 || quantity == 0 {
                         continue;
                     }
@@ -179,6 +185,14 @@ mod tests {
     }
 
     #[test]
+    fn total_quantities_stay_within_what_the_game_can_count() {
+        let json = r#"{"auctions":[
+            {"id":1,"item":{"id":10},"unit_price":5,"quantity":9007199254740992},
+            {"id":2,"item":{"id":10},"unit_price":5,"quantity":9007199254740992}]}"#;
+        assert_eq!(rows(json), [row("10", 5, 9_007_199_254_740_992)]);
+    }
+
+    #[test]
     fn an_empty_house_has_no_auctions_field() {
         assert_eq!(rows(r#"{"id":112,"name":"Alliance Auction House"}"#), []);
     }
@@ -195,6 +209,9 @@ mod tests {
             r#"{"auctions":[]} {"#,
             r#"{"auctions":[{"id":1,"item":{"id":10},"unit_price":-5,"quantity":1}]}"#,
             r#"{"auctions":[{"id":1,"item":{},"unit_price":5,"quantity":1}]}"#,
+            r#"{"auctions":[{"id":1,"item":{"id":10},"unit_price":9007199254740993,"quantity":1}]}"#,
+            r#"{"auctions":[{"id":1,"item":{"id":10},"buyout":18446744073709551615,"quantity":1}]}"#,
+            r#"{"auctions":[{"id":1,"item":{"id":10},"unit_price":5,"quantity":18446744073709551615}]}"#,
         ] {
             assert!(reduce(bad.as_bytes(), &Suffixes::load()).is_err(), "accepted {bad}");
         }

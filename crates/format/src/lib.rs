@@ -255,7 +255,7 @@ pub struct ManifestHouse {
     pub id: u32,
     pub ruleset: Ruleset,
     pub faction: Faction,
-    /// When Blizzard made the snapshot, as a Unix time.
+    /// When Blizzard made the newer of the house's two lists, as a Unix time.
     pub snapshot: u64,
     /// Relative to the folder the manifest is in.
     pub current: String,

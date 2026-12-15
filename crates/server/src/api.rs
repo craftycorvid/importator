@@ -20,8 +20,12 @@ const MAX_BODY: u64 = 200_000_000;
 pub enum Failure {
     /// Only this request failed.
     One(String),
-    /// Blizzard refused the login or asked for fewer requests, or time ran out: stop asking.
-    Stop(String),
+    /// This region has used up its share of the run.
+    OutOfTime,
+    /// Blizzard refused the login or asked for fewer requests: stop asking.
+    Refused(String),
+    /// Not a problem with the API at all: the run cannot go on.
+    Database(crate::Error),
 }
 
 pub enum List {
@@ -42,15 +46,20 @@ impl<'a> Api<'a> {
     pub fn new(config: &'a Config) -> Self {
         // Without redirects, the key and token can only reach the configured addresses.
         let agent = Agent::config_builder().max_redirects(0).http_status_as_error(false).build().into();
-        let deadline = Instant::now() + config.download_time;
+        let deadline = Instant::now() + config.timeout;
         Api { config, agent, deadline, token: String::new(), requests: 0 }
+    }
+
+    /// Gives each region an equal share of the time, so one that never answers cannot hold up the other.
+    pub fn start_region(&mut self) {
+        self.deadline = Instant::now() + self.config.download_time / 2;
     }
 
     /// The time one request may take.
     fn timeout(&self) -> Result<Duration, Failure> {
         match self.deadline.checked_duration_since(Instant::now()) {
             Some(left) if !left.is_zero() => Ok(left.min(self.config.timeout)),
-            _ => Err(Failure::Stop("out of time for this run".into())),
+            _ => Err(Failure::OutOfTime),
         }
     }
 
@@ -97,7 +106,7 @@ impl<'a> Api<'a> {
         match response.status() {
             StatusCode::OK | StatusCode::NOT_MODIFIED => Ok(response),
             status @ (StatusCode::UNAUTHORIZED | StatusCode::TOO_MANY_REQUESTS) => {
-                Err(Failure::Stop(format!("HTTP {}", status.as_u16())))
+                Err(Failure::Refused(format!("HTTP {}", status.as_u16())))
             }
             status => Err(Failure::One(format!("HTTP {}", status.as_u16()))),
         }

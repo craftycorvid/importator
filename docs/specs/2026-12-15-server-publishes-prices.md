@@ -36,12 +36,12 @@ Checked against the live API on 15 December 2026. This replaces the player repor
 3. Log in, then ask for both lists of all 30 houses, one at a time, each with the `Last-Modified` time of the copy already processed. Unchanged lists cost one empty reply.
 4. Reduce each changed list to prices and save them, together with the list's new `Last-Modified` time, in one database transaction. The same transaction marks the house as needing new files.
 5. Write new files for every marked house, then the manifest, then clear the marks. A run that is killed partway leaves the marks in place, so the next run finishes the job.
-6. Delete file versions that were replaced more than 24 hours ago.
+6. Delete file versions that were replaced more than 24 hours ago. This also happens at the start of a run, so a full disk can recover.
 7. Log one summary line and exit with 0, or with 1 if any house could not be checked.
 
 That is about 63 requests a run and 760 an hour. Blizzard allows 36,000.
 
-**When something fails:** a house whose download fails, times out, has no `Last-Modified` or is not valid JSON keeps its previous data, and the run continues with the next house. A refused login or a "too many requests" reply ends the downloads for that run. Nothing is retried within a run, because the next one is 5 minutes away. All downloads together get 2.5 minutes, so a server that accepts requests but never answers cannot use up the run. Whatever arrived by then is still published. A list that is not newer than the one already processed is ignored.
+**When something fails:** a house whose download fails, times out, has no `Last-Modified` or is not valid JSON keeps its previous data, and the run continues with the next house. A refused login or a "too many requests" reply ends the downloads for that run. Nothing is retried within a run, because the next one is 5 minutes away. The downloads get 75 seconds per region, so a server that accepts requests but never answers cannot use up the run or hold up the other region. Whatever arrived by then is still published. A list with impossibly large numbers, or a time more than an hour in the future, counts as a failed download. A list that is not newer than the one already processed is ignored.
 
 The run also reads each region's house list and logs a warning if a house appears that the program does not know.
 
@@ -89,13 +89,13 @@ The hash is taken from the file's contents. A file is therefore never changed af
   "2589": [[90, 104, 512], null, [88, 101, 420]] } }
 ```
 
-`snapshot` is the older of the house's two list times, and `day` in the current file is the day of the newer one. The history file starts on the day before that, so it normally changes once a day. Ruleset and faction names are the ones the addon already uses.
+`snapshot` is the newer of the house's two list times, and `day` in the current file is its day. The addon turns the file's days into local ones based on `snapshot`, so the two have to agree. The history file starts on the day before that, so it normally changes once a day. Ruleset and faction names are the ones the addon already uses.
 
 Every file is written under a temporary name and then renamed, and the manifest goes last. Anyone reading the folder always finds complete files. Measured today, the current files of all 24 houses come to 7.4 MB, or 2.2 MB compressed.
 
 ### Keeping data for 30 days
 
-The database keeps today and the 29 days before it. Published files keep only 28 days including today, because a replaced file stays available for another 24 hours and must not pass 30 days while it waits. Auctionator uses 21 days by default, so nothing visible is lost. Items not seen within those limits are removed completely.
+The database keeps today and the 29 days before it. Published files keep only 28 days including today, because a replaced file stays available for another 24 hours and must not pass 30 days while it waits. If the server was off for a few days, replaced files that are too old are deleted at once. Auctionator uses 21 days by default, so nothing visible is lost. Items not seen within those limits are removed completely.
 
 ### Running it
 

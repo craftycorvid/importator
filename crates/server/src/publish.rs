@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Writes the published files so that anyone reading the folder always finds complete ones.
 
-use crate::store::{Entry, Store};
+use crate::store::{Entry, KEEP_DAYS, Store};
 use crate::{Market, Result};
 use importator_format::{Current, FORMAT, History, Manifest, ManifestHouse, Price, SOURCE, day};
 use sha2::{Digest, Sha256};
@@ -25,7 +25,7 @@ pub type Checkpoint<'a> = &'a mut dyn FnMut() -> Result<()>;
 /// Writes new files for every marked house, then the manifest, then clears the marks.
 /// Returns the number of houses that were marked.
 pub fn publish(store: &mut Store, folder: &Path, now: u64, checkpoint: Checkpoint) -> Result<usize> {
-    if !folder.join(MANIFEST).exists() {
+    if read_manifest(folder).is_none() {
         store.mark_all()?;
     }
     let marked = store.marked()?;
@@ -64,10 +64,16 @@ pub fn publish(store: &mut Store, folder: &Path, now: u64, checkpoint: Checkpoin
     Ok(new.len())
 }
 
-/// Deletes files that were replaced more than a day ago. Only call this after `publish` succeeded:
-/// until then the manifest may still name them.
+/// Deletes files that were replaced more than a day ago. After a break in the runs, some are too old
+/// to wait that long. Never deletes a file the manifest names.
 pub fn clean(store: &mut Store, folder: &Path, now: u64) -> Result<()> {
-    for name in store.replaced_files(now.saturating_sub(KEEP_REPLACED))? {
+    if let Some(manifest) = read_manifest(folder) {
+        let names = manifest.houses.iter().flat_map(|house| [house.current.as_str(), &house.history]);
+        store.note_in_use(&names.collect::<Vec<_>>())?;
+    }
+    // A file's oldest data can be PUBLISH_DAYS - 1 days older than the file.
+    let too_old = (day(now) + PUBLISH_DAYS).saturating_sub(KEEP_DAYS + 1);
+    for name in store.replaced_files(now.saturating_sub(KEEP_REPLACED), too_old)? {
         let path = folder.join(&name);
         for path in [temporary(&path), path] {
             match fs::remove_file(path) {
@@ -80,11 +86,15 @@ pub fn clean(store: &mut Store, folder: &Path, now: u64) -> Result<()> {
     Ok(())
 }
 
+fn read_manifest(folder: &Path) -> Option<Manifest> {
+    serde_json::from_slice(&fs::read(folder.join(MANIFEST)).ok()?).ok()
+}
+
 /// The contents of one house's files, or `None` when it has no prices recent enough to publish.
 fn build(store: &Store, market: Market, today: u32) -> Result<Option<(u64, Current, History)>> {
     let from = (today + 1).saturating_sub(PUBLISH_DAYS);
-    let Some((snapshot, newest)) = store.times(market)? else { return Ok(None) };
-    let file_day = day(newest);
+    let Some(snapshot) = store.snapshot(market)? else { return Ok(None) };
+    let file_day = day(snapshot);
     let (region, id) = (market.region, market.house.id);
 
     let mut seen_today = BTreeMap::new();
@@ -194,8 +204,9 @@ mod tests {
         }
         /// What one run does after downloading.
         fn run(&mut self, now: u64) {
-            self.store.expire(importator_format::day(now)).unwrap();
             let folder = self.folder();
+            clean(&mut self.store, &folder, now).unwrap();
+            self.store.expire(importator_format::day(now)).unwrap();
             publish(&mut self.store, &folder, now, &mut || Ok(())).unwrap();
             clean(&mut self.store, &folder, now).unwrap();
         }
@@ -229,6 +240,21 @@ mod tests {
             assert_eq!((current.region, current.id, current.snapshot), (region, id, house.snapshot));
             assert_eq!((history.region, history.id, history.day + 1), (region, id, current.day));
             Some((current, history))
+        }
+        /// Panics if the database or any file has data from before `today` and the 29 days before it.
+        fn check_ages(&self, today: u32) {
+            let oldest = today - 29;
+            assert!(self.store.oldest_day().unwrap().is_none_or(|found| found >= oldest), "database on day {today}");
+            for (name, text) in self.files() {
+                if name.contains("/current-") {
+                    let file: Current = serde_json::from_str(&text).unwrap();
+                    assert!(file.items.values().all(|price| price.day >= oldest), "{name} on day {today}");
+                } else if name.contains("/history-") {
+                    let file: History = serde_json::from_str(&text).unwrap();
+                    let longest = file.items.values().map(Vec::len).max().unwrap_or(0) as u32;
+                    assert!(longest == 0 || file.day + 1 - longest >= oldest, "{name} on day {today}");
+                }
+            }
         }
         fn check_every_house(&self) {
             for house in self.manifest().houses {
@@ -289,7 +315,8 @@ mod tests {
         server.save(horde, Kind::Commodities, midnight(2540), &offers(&[("2", 6, 1)]));
         server.run(midnight(2540) + HOUR);
         let house = server.house(Region::Us, 113).unwrap();
-        assert_eq!((house.0.snapshot, house.0.day), (midnight(2540) - 1, 2540));
+        // The addon turns days into local ones by the snapshot's day, so the two have to agree.
+        assert_eq!((house.0.snapshot, house.0.day), (midnight(2540), 2540));
         assert_eq!(addon_entry(&house, "1"), (5, 2539, "5,5,1".into()));
         assert_eq!(addon_entry(&house, "2"), (6, 2540, "6,6,1".into()));
     }
@@ -342,6 +369,14 @@ mod tests {
             server.check_every_house();
         }
         assert_eq!(server.files().len(), 3);
+
+        // Once it is replaced, it still stays for a day, although it was first written days ago.
+        let old = server.manifest().houses[0].current.clone();
+        let replaced = midnight(2545);
+        server.save(horde, Kind::Auctions, replaced, &offers(&[("1", 6, 1)]));
+        server.run(replaced);
+        server.run(replaced + 23 * HOUR);
+        assert!(server.files().contains_key(&old));
     }
 
     #[test]
@@ -355,21 +390,27 @@ mod tests {
         // From here on the API is unreachable, so every run only cleans up.
         for day in 2540..2580 {
             server.run(midnight(day));
-            let oldest = day - 29;
-            assert!(server.store.oldest_day().unwrap().is_none_or(|found| found >= oldest), "database on day {day}");
-            for (name, text) in server.files() {
-                if name.contains("/current-") {
-                    let file: Current = serde_json::from_str(&text).unwrap();
-                    assert!(file.items.values().all(|price| price.day >= oldest), "{name} on day {day}");
-                } else if name.contains("/history-") {
-                    let file: History = serde_json::from_str(&text).unwrap();
-                    let longest = file.items.values().map(Vec::len).max().unwrap_or(0) as u32;
-                    assert!(longest == 0 || file.day + 1 - longest >= oldest, "{name} on day {day}");
-                }
-            }
+            server.check_ages(day);
         }
         assert_eq!(server.manifest().houses, []);
         assert_eq!(server.files().len(), 1);
+    }
+
+    #[test]
+    fn nothing_older_than_thirty_days_remains_after_a_break() {
+        for days_off in 1..35 {
+            let (mut server, horde) = (Server::new(), market(Region::Us, 113));
+            for day in 2500..=2540 {
+                server.save(horde, Kind::Auctions, midnight(day), &offers(&[("1", u64::from(day), 1)]));
+            }
+            server.run(midnight(2540) + HOUR);
+            let before = server.manifest().houses[0].current.clone();
+            server.save(horde, Kind::Auctions, midnight(2540) + 2 * HOUR, &offers(&[("1", 7, 1)]));
+            server.run(midnight(2540 + days_off) + 2 * HOUR);
+            assert_eq!(server.files().contains_key(&before), days_off <= 2, "after {days_off} days");
+            server.check_ages(2540 + days_off);
+            server.check_every_house();
+        }
     }
 
     #[test]
@@ -440,6 +481,28 @@ mod tests {
             stops += 1;
         }
         assert!(stops >= 10, "only {stops} places to stop");
+
+        // Files named by the manifest stay for a day after they are replaced, even when the run that
+        // wrote that manifest never finished and the next one comes much later.
+        for stop in 0..stops {
+            let mut server = prepared();
+            let (folder, mut left) = (server.folder(), stop);
+            let stopped = publish(&mut server.store, &folder, stopped, &mut || {
+                left -= 1;
+                if left < 0 { Err("stopped".into()) } else { Ok(()) }
+            });
+            assert!(stopped.is_err());
+            let before = server.manifest();
+            for market in markets().filter(|m| [110, 113].contains(&m.house.id)) {
+                server.save(market, Kind::Auctions, later, &offers(&[("1", 9, 1)]));
+            }
+            server.run(later);
+            for house in before.houses {
+                for name in [house.current, house.history] {
+                    assert!(server.files().contains_key(&name), "stopped after {stop} steps: {name} is gone");
+                }
+            }
+        }
 
         // Nothing a stopped run left behind survives the clean-up, even when newer data replaced its files.
         for stop in 0..stops {

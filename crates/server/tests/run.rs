@@ -110,7 +110,9 @@ fn unchanged_and_older_lists_change_nothing() {
     let summary = server.run(START + HOUR + 300);
     assert_eq!((summary.checked, summary.new, summary.failed), (60, 0, 0));
     assert!(server.files() == before);
-    let lists = server.fake.take_requests().into_iter().skip(63 + 3);
+    let requests = server.fake.take_requests().into_iter().skip(63);
+    let lists: Vec<_> = requests.filter(|(path, _)| path != "/token" && !path.ends_with("/auctions/")).collect();
+    assert_eq!(lists.len(), 60);
     assert!(lists.into_iter().all(|(_, headers)| headers.contains_key("if-modified-since")));
 
     for older in [START, START - HOUR] {
@@ -131,6 +133,9 @@ fn one_failing_house_does_not_affect_the_others() {
         ("a cut-off list", Reply::CutOff(START + HOUR, newer())),
         ("no time", Reply::NoTime(newer())),
         ("a web page", Reply::Always(START + HOUR, "<html>Down for maintenance</html>".into())),
+        ("an absurd price", Reply::Always(START + HOUR, commodities(&[(113, 1, u64::MAX)]))),
+        ("an absurd quantity", Reply::Always(START + HOUR, commodities(&[(113, u64::MAX, 250)]))),
+        ("a time in the future", Reply::Always(START + 30 * 24 * HOUR, newer())),
         ("a redirect", Reply::Redirect(list_path("us", 114, "commodities"))),
     ];
     for (name, failure) in failures {
@@ -159,7 +164,7 @@ fn a_refusal_ends_the_downloads_but_keeps_what_arrived() {
         server.set("eu", 113, "auctions", Reply::Status(status));
         let summary = server.run(START + HOUR);
         assert_eq!((summary.checked, summary.new, summary.failed), (6, 6, 54), "{status}");
-        assert_eq!(server.fake.take_requests().len(), 10, "{status}"); // login, two house lists, seven lists
+        assert_eq!(server.fake.take_requests().len(), 9, "{status}"); // login, the EU house list, seven lists
         assert_eq!(server.manifest().houses.len(), 2, "{status}");
     }
     for login in [Reply::Status(401), Reply::Json("{}".into()), Reply::Silent] {
@@ -187,6 +192,36 @@ fn a_silent_server_cannot_use_up_the_whole_run() {
 }
 
 #[test]
+fn a_silent_region_does_not_hold_up_the_other() {
+    let mut server = Server::new();
+    server.config.download_time = Duration::from_millis(3000);
+    server.fake.set("/eu/data/wow/ruleset/2/auctions/", Reply::Silent);
+    for house in HOUSES {
+        server.set("eu", house, "auctions", Reply::Silent);
+        server.set("eu", house, "commodities", Reply::Silent);
+    }
+    let summary = server.run(START + HOUR);
+    assert_eq!((summary.checked, summary.new, summary.failed), (30, 30, 30));
+    assert_eq!(server.manifest().houses.len(), 12);
+}
+
+#[test]
+fn replaced_files_are_deleted_even_when_publishing_fails() {
+    let mut server = Server::new();
+    server.run(START + 60);
+    let first = server.manifest().houses[0].current.clone();
+    server.fake.set_every_list(&Reply::List(START + HOUR, commodities(&[(1, 1, 250)])));
+    server.run(START + HOUR + 60);
+
+    // Stands in for a full disk: the next manifest cannot be written.
+    std::fs::create_dir(server.config.data.join("public/v1/manifest.json.tmp")).unwrap();
+    server.fake.set_every_list(&Reply::List(START + 25 * HOUR, commodities(&[(1, 1, 300)])));
+    assert!(run(&server.config, START + 26 * HOUR, &mut |_| {}).is_err());
+    assert!(!server.files().contains_key(&format!("public/v1/{first}")));
+    assert_eq!(server.price(Region::Us, 113, "1"), Some(250)); // the old manifest and its files still work
+}
+
+#[test]
 fn old_data_is_deleted_even_when_the_api_is_down() {
     let mut server = Server::new();
     server.run(START);
@@ -198,6 +233,18 @@ fn old_data_is_deleted_even_when_the_api_is_down() {
     server.run(START + 29 * 24 * HOUR);
     let names = Vec::from_iter(server.files().into_keys().filter(|name| name.starts_with("public/")));
     assert_eq!(names, ["public/v1/manifest.json"]);
+}
+
+#[test]
+fn one_run_after_a_break_is_enough_to_remove_old_data() {
+    let mut server = Server::new();
+    server.run(START);
+    let day = 24 * HOUR;
+    server.fake.set_every_list(&Reply::List(START + 27 * day, commodities(&[(1, 1, 250)])));
+    server.run(START + 27 * day); // these files still have prices from the first day
+    let old = server.manifest().houses[0].current.clone();
+    server.run(START + 30 * day);
+    assert!(!server.files().contains_key(&format!("public/v1/{old}")));
 }
 
 #[test]

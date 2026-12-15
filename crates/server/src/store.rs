@@ -14,7 +14,8 @@ const VERSION: i64 = 1;
 
 // `market` is Market::id(). `daily` has the day before the item, so a snapshot only touches today's
 // part of the table and an expired day is one block. `house` holds the manifest as it was last
-// published. `file` has every file ever written and not yet deleted, and when it was replaced.
+// published. `file` has every file ever written and not yet deleted, the day it was built, and when it
+// was replaced.
 const SCHEMA: &str = "
     CREATE TABLE list (market INTEGER, kind INTEGER, modified INTEGER NOT NULL, PRIMARY KEY (market, kind)) WITHOUT ROWID;
     CREATE TABLE price (market INTEGER, item INTEGER, bonus INTEGER, price INTEGER NOT NULL, day INTEGER NOT NULL,
@@ -23,7 +24,7 @@ const SCHEMA: &str = "
         quantity INTEGER NOT NULL, PRIMARY KEY (market, day, item)) WITHOUT ROWID;
     CREATE TABLE house (market INTEGER PRIMARY KEY, marked INTEGER NOT NULL, built INTEGER,
         snapshot INTEGER, current TEXT, history TEXT);
-    CREATE TABLE file (path TEXT PRIMARY KEY, replaced INTEGER) WITHOUT ROWID;
+    CREATE TABLE file (path TEXT PRIMARY KEY, built INTEGER NOT NULL, replaced INTEGER) WITHOUT ROWID;
 ";
 
 impl Market {
@@ -147,12 +148,10 @@ pub struct Entry {
 
 /// Reading prices to publish, and keeping track of the published files.
 impl Store {
-    /// The older and the newer time of a house's two lists.
-    pub fn times(&self, market: Market) -> Result<Option<(u64, u64)>> {
-        let sql = "SELECT min(modified), max(modified) FROM list WHERE market = ?";
-        let (older, newer): (Option<u64>, Option<u64>) =
-            self.db.query_row(sql, [market.id()], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(older.zip(newer))
+    /// The time of the newer of a house's two lists.
+    pub fn snapshot(&self, market: Market) -> Result<Option<u64>> {
+        let sql = "SELECT max(modified) FROM list WHERE market = ?";
+        Ok(self.db.query_row(sql, [market.id()], |row| row.get(0))?)
     }
 
     /// Current prices last seen on `from` or later.
@@ -198,11 +197,24 @@ impl Store {
     }
 
     /// Notes files that are about to be written, so they are deleted even if this run never finishes.
-    /// Until `finish` says they are in use, they count as replaced.
+    /// Until the manifest names them, they count as replaced.
     pub fn note_files(&mut self, paths: &[&str], now: u64) -> Result<()> {
         let change = self.db.transaction()?;
         for path in paths {
-            change.execute("INSERT INTO file VALUES (?, ?) ON CONFLICT DO NOTHING", params![path, now])?;
+            change.execute(
+                "INSERT INTO file VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET built = excluded.built",
+                params![path, day(now), now],
+            )?;
+        }
+        change.commit()?;
+        Ok(())
+    }
+
+    /// Notes that the manifest on disk names these files, so they do not count as replaced.
+    pub fn note_in_use(&mut self, paths: &[&str]) -> Result<()> {
+        let change = self.db.transaction()?;
+        for path in paths {
+            change.execute("UPDATE file SET replaced = NULL WHERE path = ? AND replaced NOT NULL", [path])?;
         }
         change.commit()?;
         Ok(())
@@ -227,17 +239,18 @@ impl Store {
         }
         let used =
             "(SELECT current FROM house WHERE current NOT NULL UNION SELECT history FROM house WHERE history NOT NULL)";
-        change.execute(&format!("UPDATE file SET replaced = NULL WHERE path IN {used}"), [])?;
         change
             .execute(&format!("UPDATE file SET replaced = ? WHERE replaced IS NULL AND path NOT IN {used}"), [now])?;
         change.commit()?;
         Ok(())
     }
 
-    /// Files that were replaced at `before` or earlier.
-    pub fn replaced_files(&self, before: u64) -> Result<Vec<String>> {
-        let mut statement = self.db.prepare("SELECT path FROM file WHERE replaced <= ?")?;
-        let rows = statement.query_map([before], |row| row.get(0))?;
+    /// Files that were replaced at `before` or earlier, or that are replaced and were built on
+    /// `built` or earlier.
+    pub fn replaced_files(&self, before: u64, built: u32) -> Result<Vec<String>> {
+        let sql = "SELECT path FROM file WHERE replaced <= ? OR (replaced NOT NULL AND built <= ?)";
+        let mut statement = self.db.prepare(sql)?;
+        let rows = statement.query_map(params![before, built], |row| row.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
