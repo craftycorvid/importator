@@ -331,6 +331,29 @@ mod tests {
         assert!(!other.data().unwrap().contains("{ id ="));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_used_again_keeps_its_prices() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+        let mut setup = Setup::new();
+        setup.tick_at(NOW);
+        let settings = Setup::settings(&setup.game, &setup.fake);
+        let addon = setup.game.path("_forever_/Interface/AddOns/Importator_Data");
+        let other = Game::installed();
+
+        // It can't be emptied while another folder is used, so that is still to be done.
+        set_permissions(&addon, Permissions::from_mode(0o555)).unwrap();
+        setup.worker.handle(Command::Settings(Settings { folder: Some(other.path("_forever_")), ..settings.clone() }));
+        setup.tick_at(NOW + 10);
+        set_permissions(&addon, Permissions::from_mode(0o755)).unwrap();
+        assert!(setup.written().unwrap().snapshot.is_some());
+
+        setup.worker.handle(Command::Settings(settings));
+        setup.tick_at(NOW + 20);
+        assert!(setup.written().unwrap().snapshot.is_some());
+    }
+
     #[test]
     fn the_folder_from_before_a_restart_is_emptied_too() {
         let mut setup = Setup::new();

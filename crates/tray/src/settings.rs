@@ -169,6 +169,12 @@ mod tests {
         assert!(first.is_some());
         assert!(store.lock().unwrap().is_none());
         drop(first);
-        assert!(store.lock().unwrap().is_some());
+        // Other tests start programs, and a program that is just starting has a copy of every open
+        // file for a moment.
+        let free = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            store.lock().unwrap().is_some()
+        });
+        assert!(free);
     }
 }

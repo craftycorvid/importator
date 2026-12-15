@@ -7,8 +7,11 @@ use std::path::{Path, PathBuf};
 /// Waits until the player has chosen a folder or closed the dialog. It starts in `near`, or in the
 /// closest folder above it that still exists.
 pub fn pick_folder(title: &str, near: Option<&Path>) -> Result<Option<PathBuf>, Box<dyn Error + Send + Sync>> {
-    let near = near.and_then(|path| path.ancestors().find(|folder| folder.is_dir()));
-    system::pick(title, near)
+    system::pick(title, near.and_then(existing))
+}
+
+fn existing(path: &Path) -> Option<&Path> {
+    path.ancestors().find(|folder| folder.is_dir())
 }
 
 #[cfg(windows)]
@@ -197,8 +200,17 @@ mod tests {
 
     #[test]
     fn a_closed_dialog_changes_nothing() {
-        assert_eq!(answer(1, &[], None).0, None);
+        assert_eq!(answer(1, &["file:///games"], None).0, None);
         assert_eq!(answer(2, &[], None).0, None);
+        assert_eq!(answer(0, &[], None).0, None);
+    }
+
+    #[test]
+    fn the_dialog_starts_in_a_folder_that_exists() {
+        let disk = tempfile::tempdir().unwrap();
+        assert_eq!(existing(disk.path()), Some(disk.path()));
+        assert_eq!(existing(&disk.path().join("moved/_forever_")), Some(disk.path()));
+        assert_eq!(existing(Path::new("")), None);
     }
 
     #[test]
