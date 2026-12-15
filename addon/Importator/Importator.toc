@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: Importator
+## Notes: Gives Auctionator prices from Blizzard's auction house data, without scanning.
+## Author: craftycorvid
+## Version: 0.1.0
+## Dependencies: Auctionator
+## OptionalDeps: Importator_Data, BlackwaterForever
+## X-License: GPL-3.0-or-later
+## Category: Auctions
+
+House.lua
+Merge.lua
+Attach.lua
