@@ -87,12 +87,12 @@ Each version of a house file gets a new name, so it can be cached indefinitely a
 
 ### importer-tray
 
-A Rust app with a tray icon and menu and no main window. The player picks their `_forever_` folder, region and rulesets. About once an hour, at a random offset, it downloads the manifest and any changed files for those houses. It then writes the data addon.
+A Rust app with a tray icon and menu and no main window. The player picks their `_forever_` folder, region and rulesets, and can have it start with the computer. About once an hour, at a random offset, it downloads the manifest and any changed files for those houses. It then writes the data addon. Problems only show in the icon and the menu's status line.
 
 - It writes only `Interface/AddOns/Importator_Data/`, and only two files there: the TOC and `Data.lua`. It refuses to write if that path resolves anywhere else, for example through a symlink.
 - `Data.lua` assigns one table to `IMPORTATOR_DATA`. Each house's prices sit in their own function, because Lua 5.1 limits how many distinct values one function can hold. The tray builds the file from parsed numbers and checked keys, never from text the server supplied.
 - It writes to a temporary file and renames it, so the game never loads half a file.
-- It empties data older than 30 days if it cannot refresh it.
+- `Data.lua` holds 21 days. Without a successful update, the app empties it on the tenth day, when its oldest prices turn 30 days old.
 - The game picks up a changed `Data.lua` on `/reload`, without a restart (checked in Phase 1).
 
 The tray uses the `tray-icon` crate with its `ksni` option on Linux, which talks to the desktop over D-Bus and avoids GTK. That makes a fully static Linux build realistic. Windows gets a single `.exe`. On macOS, a single binary that links only system frameworks is the closest equivalent.
@@ -175,14 +175,14 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC and continues alongside Phase 3. Its log also answers how often snapshots change.
 
-### Phase 3: Tray app connects the two (`not started`)
+### Phase 3: Tray app connects the two (`in progress`)
 
 **Goal:** real prices in the game with no manual steps.
 
 **Deliverables:** importer-tray for Linux and Windows, reading from a locally served copy of the Phase 2 files.
 
 **Done when:**
-- On a clean setup, choosing a folder, region and ruleset leads to real prices in Auctionator's tooltips.
+- On a clean setup on Linux, choosing a folder, region and ruleset leads to real prices in Auctionator's tooltips. The Windows version does the same under Wine.
 - Tests show it refuses to write outside `Importator_Data`, including through a symlink.
 - Malformed or hostile JSON never produces a `Data.lua` containing anything but the expected table.
 
@@ -202,7 +202,7 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 
 **Goal:** a stranger can install it and it works.
 
-**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, an addon package, and install instructions with Blizzard attribution.
+**Deliverables:** R2 hosting on a custom domain with caching, the poller running on its permanent machine with an alert when snapshots go stale, automated builds for Linux, Windows and macOS, a check on a real Windows PC, an addon package, and install instructions with Blizzard attribution.
 
 **Done when:**
 - Someone who has not seen the project gets prices in game using only the README.
