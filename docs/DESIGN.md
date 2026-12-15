@@ -173,6 +173,8 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 - For at least one ruleset, the prices of several common items match the in-game auction house, which confirms the house mapping.
 - A test with a shifted clock shows that nothing older than 30 days remains.
 
+The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC and continues alongside Phase 3. Its log also answers how often snapshots change.
+
 ### Phase 3: Tray app connects the two (`not started`)
 
 **Goal:** real prices in the game with no manual steps.
