@@ -8,11 +8,14 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
 importator-format = { path = "../format" }
+httpdate.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

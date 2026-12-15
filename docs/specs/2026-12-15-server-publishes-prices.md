@@ -41,7 +41,7 @@ Checked against the live API on 15 December 2026. This replaces the player repor
 
 That is about 63 requests a run and 760 an hour. Blizzard allows 36,000.
 
-**When something fails:** a house whose download fails, times out, has no `Last-Modified` or is not valid JSON keeps its previous data, and the run continues with the next house. A refused login or a "too many requests" reply ends the downloads for that run. Nothing is retried within a run, because the next one is 5 minutes away. A list that is not newer than the one already processed is ignored.
+**When something fails:** a house whose download fails, times out, has no `Last-Modified` or is not valid JSON keeps its previous data, and the run continues with the next house. A refused login or a "too many requests" reply ends the downloads for that run. Nothing is retried within a run, because the next one is 5 minutes away. All downloads together get 2.5 minutes, so a server that accepts requests but never answers cannot use up the run. Whatever arrived by then is still published. A list that is not newer than the one already processed is ignored.
 
 The run also reads each region's house list and logs a warning if a house appears that the program does not know.
 
