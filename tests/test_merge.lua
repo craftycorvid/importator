@@ -13,7 +13,7 @@ return function(T)
     local ns = {}
     client:load(T.repo .. "/addon/Importator/Merge.lua", "Importator", ns)
     local house = { snapshot = opts.snapshot or opts.now - 3600, items = function() return items end }
-    return ns.Merge(saved, house, client.env.Auctionator, opts.now)
+    return ns.Merge(saved, house, client.env.Auctionator, opts.now, opts.times or {})
   end
 
   test("merge: an item only the snapshot knows", function()
@@ -61,6 +61,55 @@ return function(T)
       { ["2589"] = { m = 120, l = { ["2540"] = 80 }, h = { ["2540"] = 120 }, a = { ["2540"] = 400 } } },
       { [2589] = { 98, 2540, "95,110,340" } })
     equal(merged["2589"], { m = 98, l = { ["2540"] = 80 }, h = { ["2540"] = 120 }, a = { ["2540"] = 400 } })
+  end)
+
+  -- A scan and a snapshot of the same day, with the snapshot taken an hour ago.
+  local function price(times, opts)
+    opts = opts or {}
+    opts.times = times
+    local day = tostring(opts.day or 2540)
+    return merge({ ["2589"] = { m = 120, l = {}, h = { [day] = 120 }, a = {} } }, { [2589] = { 98, 2540 } }, opts)["2589"].m
+  end
+
+  test("merge: on the same day, a scan made after the snapshot wins", function()
+    equal(price({ ["2589"] = NOW - 60 }), 120)
+    equal(price({ ["2589"] = NOW }), 120)
+  end)
+
+  test("merge: on the same day, a scan that isn't known to be newer loses", function()
+    equal(price({}), 98, "no time")
+    equal(price({ ["2592"] = NOW - 60 }), 98, "only another item's time")
+    equal(price({ ["2589"] = NOW - 7200 }), 98, "before the snapshot")
+    equal(price({ ["2589"] = NOW - 3600 }), 98, "at the same moment")
+    equal(price({ ["2589"] = NOW + 60 }), 98, "in the future")
+  end)
+
+  test("merge: a scan after midnight wins, although Auctionator files it under the day before", function()
+    local opts = { day = 2539, now = Client.EPOCH + 2540 * DAY + 1800, snapshot = Client.EPOCH + 2540 * DAY + 600 }
+    equal(price({ ["2589"] = opts.now - 60 }, opts), 120)
+    equal(price({}, opts), 98)
+  end)
+
+  test("merge: the time of a scan also counts for suffixed gear", function()
+    local saved = { ["gr:15231:11"] = { m = 40000, l = {}, h = { ["2540"] = 40000 }, a = {} } }
+    local items = { ["15231:12726"] = { 41000, 2540 } }
+    equal(merge(saved, items, { times = { ["gr:15231:11"] = NOW - 60 } })["gr:15231:11"].m, 40000)
+    equal(merge(saved, items)["gr:15231:11"].m, 41000)
+  end)
+
+  test("merge: a time without a saved price changes nothing", function()
+    equal(merge({}, { [2589] = { 98, 2540 } }, { times = { ["2589"] = NOW, ["4"] = NOW } }), merge({}, { [2589] = { 98, 2540 } }))
+  end)
+
+  test("merge: a newer scan still gets the snapshot's history", function()
+    local merged = merge({ ["2589"] = { m = 120, l = {}, h = { ["2540"] = 120 }, a = { ["2540"] = 4 } } },
+      { [2589] = { 98, 2540, "95,110,340;90,104,512" } }, { times = { ["2589"] = NOW } })
+    equal(merged["2589"], {
+      m = 120,
+      l = { ["2540"] = 95, ["2539"] = 90 },
+      h = { ["2540"] = 120, ["2539"] = 104 },
+      a = { ["2540"] = 340, ["2539"] = 512 },
+    })
   end)
 
   -- The file counts days in UTC and Auctionator in local time.

@@ -37,7 +37,7 @@ local function Attach()
   Need(type(Auctionator.Utilities.SuffixLabels) == "table", "suffix list")
 
   local saved = database.db
-  local merged = ns.Merge(saved, house, Auctionator, time())
+  local merged = ns.Merge(saved, house, Auctionator, time(), {})
 
   -- Everything that can fail is done. From here on Auctionator changes. The
   -- database object has to stay the same one: BlackwaterForever checks for it.

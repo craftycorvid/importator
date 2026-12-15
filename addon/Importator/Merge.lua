@@ -36,10 +36,10 @@ local function AddDay(row, day, low, high, quantity)
   end
 end
 
--- own is Auctionator's row for the item, if any. shift turns the file's days
--- into Auctionator's. Returns own itself when the snapshot has nothing recent
--- enough to add.
-local function MergeRow(own, item, shift, oldest)
+-- own is the saved row for the item, if any, and isNewer whether it is known to
+-- be newer than the snapshot. shift turns the file's days into Auctionator's.
+-- Returns own itself when the snapshot has nothing recent enough to add.
+local function MergeRow(own, isNewer, item, shift, oldest)
   local price, lastDay, history = item[1], item[2] + shift, item[3]
   if lastDay < oldest then
     return own
@@ -70,7 +70,9 @@ local function MergeRow(own, item, shift, oldest)
     AddDay(row, lastDay, price, price)
   end
 
-  if lastDay >= scanned then
+  -- isNewer goes first: Auctionator files a scan after midnight under the day
+  -- the player logged in.
+  if not (own and isNewer) and lastDay >= scanned then
     row.m = price
   end
   return row
@@ -97,10 +99,11 @@ local function IsBetter(item, other)
   return item[1] < other[1]
 end
 
--- Builds a copy of Auctionator's saved price table with a house's items added.
+-- Builds a copy of a saved price table in Auctionator's layout with a house's
+-- items added. times says when a key was last scanned, where that is known.
 -- Nothing passed in is changed, and the result shares no changed row with the
 -- saved table.
-function ns.Merge(saved, house, auctionator, now)
+function ns.Merge(saved, house, auctionator, now, times)
   local merged = {}
   for key, row in pairs(saved) do
     local kind = type(row)
@@ -118,12 +121,17 @@ function ns.Merge(saved, house, auctionator, now)
   local shift = snapshotDay - math.floor((house.snapshot - FILE_DAY_0) / DAY)
   local oldest = math.floor((now - localDay0) / DAY) - MAX_DAYS
 
+  local function Add(key, item)
+    local scanned = times[key]
+    local isNewer = scanned ~= nil and scanned > house.snapshot and scanned <= now
+    merged[key] = MergeRow(saved[key], isNewer, item, shift, oldest)
+  end
+
   local suffixNumbers = SuffixNumbers(auctionator)
   local suffixed = {}
   for id, item in pairs(house.items()) do
     if type(id) == "number" then
-      local key = tostring(id)
-      merged[key] = MergeRow(saved[key], item, shift, oldest)
+      Add(tostring(id), item)
     else
       local itemID, bonusID = id:match("^(%d+):(%d+)$")
       for _, number in ipairs(suffixNumbers[tonumber(bonusID)] or {}) do
@@ -135,7 +143,7 @@ function ns.Merge(saved, house, auctionator, now)
     end
   end
   for key, item in pairs(suffixed) do
-    merged[key] = MergeRow(saved[key], item, shift, oldest)
+    Add(key, item)
   end
   return merged
 end
