@@ -29,6 +29,8 @@ A throwaway version of this ran against the installed Auctionator. A Blackwater 
 
 An auctioneer of the player's own faction means the faction's house. Anything else counts as Blackwater, so an unclear answer from the game can never change faction prices. The switch has to happen before Auctionator's window asks for its first price.
 
+Some addons keep their own copy of Auctionator's prices and refresh it when Auctionator announces new ones. EllesmereUI, VendorSniper, CraftersJournal and ForeverProfiteer do this. Importator sends the same announcement whenever reading moves to the other market, so they don't keep showing the wrong one.
+
 ### What is recorded where
 
 | Scanned at | Goes to |
@@ -45,7 +47,9 @@ One saved variable, `IMPORTATOR_SAVED`, shared by all characters on the account.
 - **Prices** the player scanned at Blackwater. Both factions share them, because it is the same house.
 - **Scan times** for both houses: when each price was last recorded.
 
-It never contains snapshot prices. A scan time is dropped once a newer snapshot is loaded, or after 30 days. After one full scan of both US PvP houses the file is about 2 MB, measured with today's lists.
+It never contains snapshot prices. A scan time is dropped once a newer snapshot is loaded, or after 30 days. After one full scan of both US PvP houses the file holds about 1 MB, calculated from today's lists.
+
+Each entry is stored as packed text, as Auctionator does with its own prices, because the game can't load a saved file with too many different values in it.
 
 If the file isn't in the expected form, Importator starts a new one. If the player has turned off Auctionator's price recording, Importator doesn't save anything either.
 
@@ -53,7 +57,7 @@ If the file isn't in the expected form, Importator starts a new one. If the play
 
 Blackwater's table follows the same rules as the faction's: Importator's saved Blackwater prices take the place of Auctionator's saved table. One rule changes for both houses:
 
-- **Same day:** the scan wins if its saved time is later than the snapshot's. Otherwise the snapshot wins, as before. A scan without a saved time, or with one in the future, counts as older.
+- **A scan with a saved time later than the snapshot's always wins.** Otherwise the days decide as before, and the snapshot wins on the same day. A scan without a saved time, or with one in the future, has only its day. The time also beats a later day, because Auctionator sets its date at login and files a scan after midnight under the day before.
 
 ### Tooltips
 
@@ -110,22 +114,23 @@ Importator no longer supports running beside this addon. It is little used, and 
 3. A scan at Blackwater leaves Auctionator's saved table identical. This is tested with the window closed before, during and after the processing of the scan.
 4. After that scan and a relog, the scanned Blackwater prices are still there, also for a character of the other faction. A different ruleset or region doesn't see them.
 5. A scan at the faction's house changes the saved table exactly as Auctionator alone would, and changes nothing in the Blackwater prices.
-6. For each house: after a relog, a scan newer than a same-day snapshot wins and an older one loses. A scan without a saved time, or with one in the future, loses.
+6. For each house: after a relog, a scan newer than a same-day snapshot wins and an older one loses. A scan without a saved time, or with one in the future, loses. A scan after midnight wins against a snapshot from shortly before it.
 7. `IMPORTATOR_SAVED` never contains a price that came only from a snapshot. Scan times older than the loaded snapshot are removed at login.
-8. Tooltips have the two lines in the order shown above, identical at a faction auctioneer, at a Blackwater auctioneer and with no window open. Tests cover a missing Blackwater price, a missing faction price, an old Blackwater price, stacks, items that can't be auctioned, and auction prices turned off in Auctionator.
-9. The average, age and disenchant lines and the total for a letter show the faction's values at a Blackwater auctioneer.
-10. With no data, outdated data or data for the faction only, scans at Blackwater still stay out of the saved table, and nothing is printed.
-11. With each part of Auctionator that Importator needs removed in turn, it prints one chat line, and prices, tooltips and saved data are as if Importator were absent.
-12. A damaged `IMPORTATOR_SAVED` is replaced without an error. With price recording turned off in Auctionator, nothing is saved.
-13. All earlier addon tests still pass, apart from the BlackwaterForever test and the rules this spec changes.
+8. An addon that refreshes its copy of the prices when Auctionator announces new ones has Blackwater's after a Blackwater auctioneer opens and the faction's after it closes. Opening a faction auctioneer announces nothing.
+9. Tooltips have the two lines in the order shown above, identical at a faction auctioneer, at a Blackwater auctioneer and with no window open. Tests cover a missing Blackwater price, a missing faction price, an old Blackwater price, stacks, items that can't be auctioned, and auction prices turned off in Auctionator.
+10. The average, age and disenchant lines and the total for a letter show the faction's values at a Blackwater auctioneer.
+11. With no data, outdated data or data for the faction only, scans at Blackwater still stay out of the saved table, and nothing is printed.
+12. With each part of Auctionator that Importator needs removed in turn, it prints one chat line, and prices, tooltips and saved data are as if Importator were absent.
+13. A damaged `IMPORTATOR_SAVED` is replaced without an error. With price recording turned off in Auctionator, nothing is saved.
+14. All earlier addon tests still pass, apart from the BlackwaterForever test and the rules this spec changes.
 
 **In the game, with BlackwaterForever turned off**
 
-14. At a Blackwater auctioneer, the selling tab suggests the Blackwater price from the tooltip. At a faction auctioneer, it suggests the faction's.
-15. Tooltips show both lines in a city, at a faction auctioneer and at a Blackwater auctioneer.
-16. After a full scan at Blackwater with the window closed as soon as Auctionator allows, and a logout, the comparison script reports no change in Auctionator's saved prices.
-17. After a search at an auctioneer and a `/reload`, the price found by the search is still shown.
-18. EllesmereUI, PriceHistoryTrends and VendorSniper work without errors at both houses.
+15. At a Blackwater auctioneer, the selling tab suggests the Blackwater price from the tooltip. At a faction auctioneer, it suggests the faction's.
+16. Tooltips show both lines in a city, at a faction auctioneer and at a Blackwater auctioneer.
+17. After a full scan at Blackwater with the window closed as soon as Auctionator allows, and a logout, the comparison script reports no change in Auctionator's saved prices.
+18. After a search at an auctioneer and a `/reload`, the price found by the search is still shown.
+19. EllesmereUI, PriceHistoryTrends and VendorSniper work without errors at both houses.
 
 ## Open questions
 

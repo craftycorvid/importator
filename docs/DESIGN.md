@@ -104,7 +104,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 - **Supplying prices:** at login it builds a merged copy of Auctionator's price table, in Auctionator's own layout, and points the live `Auctionator.Database` object at that copy. Auctionator's own code then answers every lookup. The merge never changes the table Auctionator saves.
 - **Real scans:** prices Auctionator records are written to both tables, so the player's own scans are still saved.
 - **Deciding what is newest:** the price from the later day wins. Within the same day, the later time wins; Importator saves the time of each scan, because Auctionator only saves the day. Anything scanned after login replaces the merged price immediately.
-- **Blackwater reads:** a second merged table holds Blackwater prices. Importator switches to it while a Blackwater auctioneer is open and back when the window closes.
+- **Blackwater reads:** a second merged table holds Blackwater prices. Importator switches to it while a Blackwater auctioneer is open and back when the window closes. Each time it sends Auctionator's announcement of new prices, so addons with their own copy refresh it.
 - **Blackwater scans:** prices recorded while a Blackwater auctioneer is the last one opened go to Importator's own saved file instead of Auctionator's. This outlasts the window, because Auctionator keeps processing a scan after it closes. It also works without downloaded prices.
 - **Tooltips:** one line for the faction and one for Blackwater, the same wherever the player is. Auctionator's other tooltip lines always use the faction's prices.
 - **Suffixes:** Auctionator numbers suffixes itself and has two numbers for some, such as "of Intellect". Importator matches them by suffix name at runtime, using Auctionator's own tables.
@@ -186,7 +186,7 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 - Tests show it refuses to write outside `Importator_Data`, including through a symlink.
 - Malformed or hostile JSON never produces a `Data.lua` containing anything but the expected table.
 
-### Phase 4: Blackwater (`not started`)
+### Phase 4: Blackwater (`in progress`)
 
 **Goal:** the two markets stay separate everywhere in Auctionator.
 
