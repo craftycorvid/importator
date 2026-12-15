@@ -46,6 +46,20 @@ pub enum Faction {
     Blackwater,
 }
 
+/// The same names the files use.
+macro_rules! display_as {
+    ($type:ident { $($variant:ident => $name:literal),+ }) => {
+        impl fmt::Display for $type {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str(match self { $($type::$variant => $name),+ })
+            }
+        }
+    };
+}
+display_as!(Region { Eu => "EU", Us => "US" });
+display_as!(Ruleset { PvP => "PvP", Normal => "Normal", Hardcore => "Hardcore", Rp => "RP", RpPvP => "RP-PvP" });
+display_as!(Faction { Alliance => "Alliance", Horde => "Horde", Blackwater => "Blackwater" });
+
 /// One auction house. Both regions use the same IDs.
 #[derive(Clone, Copy, Debug)]
 pub struct House {
@@ -297,6 +311,17 @@ mod tests {
         assert_eq!(names(118), r#"["Hardcore","Blackwater"]"#);
         assert_eq!(names(120), r#"["RP","Horde"]"#);
         assert_eq!(names(125), r#"["RP-PvP","Blackwater"]"#);
+    }
+
+    #[test]
+    fn names_are_the_same_in_logs_and_files() {
+        for house in HOUSES {
+            assert_eq!(serde_json::to_string(&house.ruleset).unwrap(), format!("\"{}\"", house.ruleset));
+            assert_eq!(serde_json::to_string(&house.faction).unwrap(), format!("\"{}\"", house.faction));
+        }
+        for region in [Region::Eu, Region::Us] {
+            assert_eq!(serde_json::to_string(&region).unwrap(), format!("\"{region}\""));
+        }
     }
 
     #[test]
