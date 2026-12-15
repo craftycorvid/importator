@@ -11,7 +11,6 @@ It should exist because nothing available does this combination:
 - Auctionator only knows what the player has scanned, and only for the ruleset and faction they scanned on.
 - Auctionator keeps one price per item for each ruleset and faction, so a scan at Blackwater (the neutral house) overwrites the faction's prices.
 - ForeverProfiteer delivers hourly prices through a desktop app, but to its own addon. Its Auctionator stand-in only runs when Auctionator is not installed.
-- BlackwaterForever separates Blackwater from faction prices, but only for prices the player scanned.
 
 ## Goals and non-goals
 
@@ -21,7 +20,7 @@ It should exist because nothing available does this combination:
 - Auctionator reports a price for anything in the snapshot data, through its normal tooltips, selling tab and API. Items not listed right now show their last seen price and its age.
 - Other addons that use Auctionator's prices see ours too, whether they call its API or read its live price table directly.
 - The newest price wins. A live scan from this session beats an older snapshot; a newer snapshot beats an old scan.
-- Prices follow the open auction house: Blackwater prices while a Blackwater auctioneer is open, faction prices the rest of the time. Tooltips show both.
+- Prices follow the open auction house: Blackwater prices while a Blackwater auctioneer is open, faction prices the rest of the time. Auctionator's tooltips always show both.
 - Importator never writes snapshot prices to Auctionator's saved data, on disk or in memory. It also keeps the player's own Blackwater scans out of that data.
 - The tray app never reads or writes anything under `WTF/`.
 - Hosting stays within Cloudflare's free tier, apart from one small always-on machine for the poller.
@@ -104,9 +103,10 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 - **Picking houses:** it uses the game's ruleset flags, the character's faction and the region. It does not use realm names, because ForeverProfiteer's code notes that most Forever installs report none. References to other houses are dropped to free memory.
 - **Supplying prices:** at login it builds a merged copy of Auctionator's price table, in Auctionator's own layout, and points the live `Auctionator.Database` object at that copy. Auctionator's own code then answers every lookup. The merge never changes the table Auctionator saves.
 - **Real scans:** prices Auctionator records are written to both tables, so the player's own scans are still saved.
-- **Deciding what is newest:** the price from the later day wins, and the snapshot wins within the same day. Anything scanned after login replaces the merged price immediately.
+- **Deciding what is newest:** the price from the later day wins. Within the same day, the later time wins; Importator saves the time of each scan, because Auctionator only saves the day. Anything scanned after login replaces the merged price immediately.
 - **Blackwater reads:** a second merged table holds Blackwater prices. Importator switches to it while a Blackwater auctioneer is open and back when the window closes.
-- **Blackwater scans:** prices saved while a Blackwater auctioneer is the last one opened go to Importator's own saved data instead of Auctionator's. This outlasts the window, because Auctionator keeps processing a scan after it closes. If BlackwaterForever is loaded, it already does this, so Importator leaves it alone.
+- **Blackwater scans:** prices recorded while a Blackwater auctioneer is the last one opened go to Importator's own saved file instead of Auctionator's. This outlasts the window, because Auctionator keeps processing a scan after it closes. It also works without downloaded prices.
+- **Tooltips:** one line for the faction and one for Blackwater, the same wherever the player is. Auctionator's other tooltip lines always use the faction's prices.
 - **Suffixes:** Auctionator numbers suffixes itself and has two numbers for some, such as "of Intellect". Importator matches them by suffix name at runtime, using Auctionator's own tables.
 - **Failing safely:** these are Auctionator internals and can change. If a method it needs is missing, Importator prints one chat line and does nothing else.
 
@@ -116,7 +116,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 |---|---|---|
 | Keys for one busy ruleset in one region | about 75,000 listed at once | Counted in the live EU data |
 | `Data.lua` for one ruleset | 20 MB budget | That file is 17.6 MB and the client loads it |
-| Addon memory | about 32 MB per merged house | Prototype, with 21 days of history for plain items and one day for suffixed gear |
+| Addon memory | about 32 MB for the faction's house, 13 MB for Blackwater | Prototype, with 21 days of history for plain items and one day for suffixed gear. Blackwater measured for US PvP |
 | Daily rows in SQLite | about 4 million | 121,968 plain items listed across all houses, 30 days |
 | R2 writes | about 23,000 a month | Free tier allows 1 million |
 | R2 reads per always-on tray app | about 3,000 a month | Free tier allows 10 million, so roughly 3,300 users before any CDN caching |
@@ -146,7 +146,7 @@ It depends on Auctionator and loads `Importator_Data` first when present. Auctio
 
 **Follow Blizzard's [API terms](https://www.blizzard.com/en-us/legal/a2989b50-5f16-43b1-abec-2ae17cc09dd6/blizzard-developer-api-terms-of-use).** Data is kept for at most 30 days. The terms do not say whether daily summaries count, so we assume they do. Auctionator uses 21 days by default, so little is lost. The API key stays on the poller machine, nothing is sold or paywalled, and the tray, addon and README credit Blizzard as the source without implying endorsement.
 
-**License everything as GPL-3.0-or-later.** This covers the server, tray app and addon. BlackwaterForever is GPL-3.0-only, so copying its code would remove the "or later" option for the combined addon. We use the same idea but write our own code.
+**License everything as GPL-3.0-or-later.** This covers the server, tray app and addon.
 
 ## Phased plan
 
@@ -190,13 +190,13 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 
 **Goal:** the two markets stay separate everywhere in Auctionator.
 
-**Deliverables:** Blackwater reads, scan diversion and the second tooltip line.
+**Deliverables:** Blackwater reads, separate storage for Blackwater scans, the second tooltip line and saved scan times.
 
 **Done when:**
 - The selling tab suggests Blackwater prices at a Blackwater auctioneer and faction prices at a faction one.
 - Tooltips show both prices wherever the player is.
 - A full scan at Blackwater leaves Auctionator's saved faction prices unchanged, even if the window is closed midway.
-- It works with and without BlackwaterForever installed.
+- A scan still beats an older snapshot after a relog.
 
 ### Phase 5: Public release (`not started`)
 
@@ -215,7 +215,6 @@ The last two are met. The 48-hour run started on 15 December 2026 at 16:47 UTC a
 - **Are the RP and RP-PvP houses the right way round?** Compare a few prices on an RP character before the public release.
 - **Which domain?** R2 needs a custom domain on the same Cloudflare account for production use and caching. JSON caching also needs to be switched on with a cache rule. Needed by Phase 5.
 - **How often do snapshots really change?** "Hourly" is an assumption for Forever. Phase 2 measures it.
-- **What should tooltips show when BlackwaterForever is also loaded?** It draws its own Blackwater line from scanned prices. The starting point is to add ours as a separate line showing the snapshot's age. Phase 4 decides.
 - **Can suffixed gear have daily history?** Suffixes are most of the keys. With them, a test file for one ruleset grew from 8 MB to 29 MB, over the budget, and memory from 34 MB to 87 MB per house. Until that is solved they have a price and its age, but only one day of history.
 - **Do Blizzard's addon rules affect this?** The policy page could not be loaded while writing this. Check it before Phase 5.
 - **Are unsigned builds acceptable?** Windows and macOS warn about unsigned apps, and signing costs money. Whether Forever has a macOS client should be checked first.
