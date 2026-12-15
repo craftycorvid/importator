@@ -233,12 +233,38 @@ return function(T)
       end
     end,
   }
+  CHANGES["Config.Get gone"] = function(auctionator)
+    local original = auctionator.Variables.InitializeDatabase
+    auctionator.Variables.InitializeDatabase = function()
+      original()
+      auctionator.Config.Get = nil
+    end
+  end
+  CHANGES["option for recording gone"] = function(auctionator)
+    local original = auctionator.Variables.InitializeDatabase
+    auctionator.Variables.InitializeDatabase = function()
+      original()
+      auctionator.Config.Options.NO_PRICE_DATABASE = nil
+    end
+  end
+  CHANGES["EventBus.Fire gone"] = function(auctionator) auctionator.EventBus.Fire = nil end
+  CHANGES["EventBus.RegisterSource gone"] = function(auctionator) auctionator.EventBus.RegisterSource = nil end
+  CHANGES["EventBus gone"] = function(auctionator) auctionator.EventBus = nil end
+  CHANGES["IncrementalScan gone"] = function(auctionator) auctionator.IncrementalScan = nil end
+  CHANGES["PricesProcessed gone"] = function(auctionator) auctionator.IncrementalScan.Events.PricesProcessed = nil end
+
   for name, change in pairs(CHANGES) do
     test("attach: one chat line and no changes with " .. name, function()
       local with = start(priceData(), { change = change })
       local without = start(false, { change = change })
       equal(#with.chat, 1)
-      assert(with.chat[1]:find("Importator"), with.chat[1])
+      assert(with.chat[1]:find("^Importator: Auctionator's [%a ]+ has changed%."), with.chat[1])
+      equal(with:savedTable(), without:savedTable())
+      for _, client in ipairs({ with, without }) do
+        client:openAuctioneer(nil)
+        local database = client.env.Auctionator.Database
+        if database and database.SetPrice and database.db then database:SetPrice("2997", 1, 1) end
+      end
       equal(with:savedTable(), without:savedTable())
       local database = with.env.Auctionator.Database
       if database then
@@ -275,10 +301,10 @@ return function(T)
     end
   end)
 
-  test("attach: silent without usable data even if Auctionator's startup changed", function()
+  test("attach: a changed startup is reported even without data, but not outside the EU and US", function()
     local change = CHANGES["InitializeDatabase renamed"]
-    equal(start(nil, { change = change }).chat, {})
-    equal(start(priceData({ region = "US" }), { change = change }).chat, {})
+    equal(#start(nil, { change = change }).chat, 1) -- Blackwater scans can't be kept apart then
+    equal(start(priceData(), { change = change, region = 2 }).chat, {})
   end)
 
   test("attach: entering the world again prints nothing more", function()

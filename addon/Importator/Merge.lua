@@ -12,6 +12,18 @@ function ns.IsRow(row)
   return type(row) == "table" and type(row.m) == "number" and type(row.h) == "table"
 end
 
+-- Auctionator also keeps a few notes of its own in the table, which are neither
+-- tables nor text.
+function ns.IsKnownLayout(saved)
+  for _, row in pairs(saved) do
+    local kind = type(row)
+    if (kind == "table" or kind == "string") and not ns.IsRow(row) then
+      return false
+    end
+  end
+  return true
+end
+
 local function CopyRow(row)
   local copy = {}
   for field, value in pairs(row) do
@@ -106,10 +118,6 @@ end
 function ns.Merge(saved, house, auctionator, now, times)
   local merged = {}
   for key, row in pairs(saved) do
-    local kind = type(row)
-    if (kind == "table" or kind == "string") and not ns.IsRow(row) then
-      error("Auctionator's price table has an unknown layout", 0)
-    end
     merged[key] = row
   end
 

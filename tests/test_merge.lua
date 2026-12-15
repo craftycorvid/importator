@@ -198,11 +198,12 @@ return function(T)
     assert(same(saved, before), "a merged row is shared with the saved table")
   end)
 
-  test("merge: a saved row in an unknown layout is an error", function()
+  test("merge: a saved row in an unknown layout is recognised", function()
+    local ns = {}
+    Client.new(T.auctionator):load(T.repo .. "/addon/Importator/Merge.lua", "Importator", ns)
+    equal(ns.IsKnownLayout({ version = 2, suffixes = true, ["2592"] = { m = 5, l = {}, h = {} } }), true)
     for _, row in ipairs({ "packed text", { 98, 2540 }, { m = 5, l = {} } }) do
-      local ok, problem = pcall(merge, { ["2592"] = row }, { [2589] = { 98, 2540 } })
-      equal(ok, false)
-      assert(problem:find("layout"), problem)
+      equal(ns.IsKnownLayout({ ["2592"] = row }), false)
     end
   end)
 end

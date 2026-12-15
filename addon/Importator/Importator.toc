@@ -4,7 +4,8 @@
 ## Author: craftycorvid
 ## Version: 0.1.0
 ## Dependencies: Auctionator
-## OptionalDeps: Importator_Data, BlackwaterForever
+## OptionalDeps: Importator_Data
+## SavedVariables: IMPORTATOR_SAVED
 ## X-License: GPL-3.0-or-later
 ## Category: Auctions
 

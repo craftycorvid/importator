@@ -16,10 +16,18 @@ local AUCTIONATOR_FILES = {
   "Source/Objects.lua",
   "Source/Locales/Main.lua",
   "Source/Constants/Main.lua",
+  "Source/Constants/ItemInfo.lua",
   "Source/Utilities/Debug.lua",
   "Source/Utilities/TableKeys.lua",
   "Source/Utilities/PrettyDate.lua",
   "Source/Utilities/DBKeyFromLink.lua",
+  "Source/Utilities/Slice.lua",
+  "Source/Utilities/EventBusMixin.lua",
+  "Source/Utilities/CreateCountString.lua",
+  "Source/Utilities/CreatePaddedMoneyString.lua",
+  "Source/Utilities/IsBound.lua",
+  "Source/Utilities/IsPetDBKey.lua",
+  "Source/Utilities/IsVendorable.lua",
   "Source/Variables/Main.lua",
   "Source/Database/Mixin.lua",
   "Source/Config/Main.lua",
@@ -27,9 +35,20 @@ local AUCTIONATOR_FILES = {
   "Source/API/v1/GetAuctionPrice.lua",
   "Source/API/v1/GetAuctionAge.lua",
   "Source/API/v1/IsAuctionDataExact.lua",
+  "Source/AH/Events.lua",
+  "Source/Tooltips/Main.lua",
   "Source/Initialize/Main.lua",
+  "Source_Classic/Enchant/Main.lua",
+  "Source_Classic/Enchant/DisenchantingMaterials.lua",
+  "Source_Classic/Enchant/DisenchantingMaterialMapping.lua",
+  "Source_Classic/Enchant/DisenchantingItemNames.lua",
+  "Source_Classic/Enchant/DisenchantingProbabilities.lua",
   "Source_ModernAH/Utilities/IsEquipment.lua",
   "Source_ModernAH/Variables/Main.lua",
+  "Source_ModernAH/IncrementalScan/Events.lua",
+  "Source_ModernAH/FullScan/Events.lua",
+  "Source_ModernAH/API/v1/RegisterForDBUpdate.lua",
+  "Source_ModernAH/Tabs/Selling/Mixins/SaleItem.lua",
   "Source_Forever/Constants.lua",
   "Data_Forever/Suffixes.lua",
 }
@@ -178,7 +197,13 @@ local function gameGlobals(client, opts)
     return opts.faction or "Horde"
   end
 
-  -- Items: { [itemID] = { name = , gear = true } }. A link names a suffix through one of Auctionator's bonus IDs.
+  local plain = { WrapTextInColorCode = function(_, text) return text end }
+  env.WHITE_FONT_COLOR, env.LIGHTBLUE_FONT_COLOR = plain, plain
+  env.IsShiftKeyDown = function() return client.shift == true end
+  env.GameTooltip_ClearMoney = function() end
+
+  -- Items: { [itemID] = { name = , gear = true, quality = , level = , vendor = , bound = true } }, all but the name
+  -- optional. A link names a suffix through one of Auctionator's bonus IDs.
   local function describe(item)
     local id, suffix = tonumber(item), nil
     if not id then
@@ -202,6 +227,16 @@ local function gameGlobals(client, opts)
       return id, "", "", "", 0, gear and env.Enum.ItemClass.Armor or env.Enum.ItemClass.Tradegoods
     end,
   }
+  env.C_Item.GetDetailedItemLevelInfo = function(item)
+    return (client.items[(describe(item))] or {}).level or 10
+  end
+  env.C_Item.GetItemInfo = function(item)
+    local id, name, suffix, gear = describe(item)
+    local known, class = client.items[id] or {}, gear and env.Enum.ItemClass.Armor or env.Enum.ItemClass.Tradegoods
+    return suffix and (name .. " " .. suffix) or name, "item:" .. id, env.Enum.ItemQuality[known.quality or "Common"],
+      known.level or 10, 1, "", "", 20, "", 0, known.vendor or 0, class, 0,
+      known.bound and env.Enum.ItemBind.OnAcquire or env.Enum.ItemBind.None, 0, nil, false
+  end
   local loaded = { IsItemEmpty = function() return false end, ContinueOnItemLoad = function(_, callback) callback() end }
   env.Item = { CreateFromItemID = function() return loaded end, CreateFromItemLink = function() return loaded end }
   return env
@@ -226,26 +261,30 @@ function Client:loadAddon(folder, name)
 end
 
 -- opts: now, utcOffset, region, rules, faction, items, saved (Auctionator's price table for this character),
--- beforeAddons (called with the client once Auctionator's files are loaded)
+-- after (a client that has logged out, whose saved variables this one gets)
 function Client.new(auctionatorPath, opts)
   opts = opts or {}
   local self = setmetatable({
     now = opts.now or Client.EPOCH + 2540 * DAY + 12 * 3600,
     utcOffset = opts.utcOffset or 0,
     items = opts.items or {},
-    chat = {}, frames = {}, timers = {}, encoded = {},
-    auctioneer = opts.faction or "Horde",
+    chat = {}, frames = {}, timers = {},
+    encoded = opts.after and opts.after.encoded or {},
+    after = opts.after,
   }, Client)
   self.env = gameGlobals(self, opts)
   for _, file in ipairs(AUCTIONATOR_FILES) do self:load(auctionatorPath .. "/" .. file) end
 
   local env = self.env
   env.Auctionator.Config.InitializeData()
-  env.AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8 }
   self.realm = env.Auctionator.Variables.GetConnectedRealmRoot()
-  local saved = copy(opts.saved or {})
-  saved.suffixes, saved.version = true, 2
-  env.AUCTIONATOR_PRICE_DATABASE[self.realm] = saved
+  if opts.after then
+    env.AUCTIONATOR_PRICE_DATABASE = copy(opts.after.env.AUCTIONATOR_PRICE_DATABASE)
+  else
+    local saved = copy(opts.saved or {})
+    saved.suffixes, saved.version = true, 2
+    env.AUCTIONATOR_PRICE_DATABASE = { __dbversion = 8, [self.realm] = saved }
+  end
 
   -- Auctionator creates this frame from XML.
   local frame = env.Mixin(env.CreateFrame(), env.AuctionatorInitializeMixin)
@@ -261,15 +300,19 @@ function Client:fire(event, ...)
   self:runTimers()
 end
 
-function Client:runTimers()
-  while #self.timers > 0 do
+-- Runs what is due until nothing is left, or only a number of steps.
+function Client:runTimers(steps)
+  while #self.timers > 0 and steps ~= 0 do
     local due = self.timers
     self.timers = {}
     for _, callback in ipairs(due) do callback() end
+    steps = steps and steps - 1
   end
 end
 
 function Client:login()
+  -- The game loads an addon's saved variables after its files.
+  if self.after then self.env.IMPORTATOR_SAVED = copy(self.after.env.IMPORTATOR_SAVED) end
   self:fire("PLAYER_LOGIN")
   self:fire("PLAYER_ENTERING_WORLD")
 end
@@ -277,15 +320,41 @@ end
 -- Opens an auctioneer: "Alliance", "Horde", or nil for Blackwater.
 function Client:openAuctioneer(faction)
   self.auctioneer = faction
+  self:fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", self.env.Enum.PlayerInteractionType.Auctioneer)
   self:fire("AUCTION_HOUSE_SHOW")
 end
 
--- Records prices the way an Auctionator scan does. prices: { [dbKey] = { price, available } }
-function Client:scan(prices)
+function Client:closeAuctioneer()
+  self.auctioneer = nil
+  self:fire("AUCTION_HOUSE_CLOSED")
+end
+
+-- Starts recording prices the way an Auctionator scan does, without running it.
+-- prices: { [dbKey] = { price, available } }
+function Client:startScan(prices)
   local found = {}
   for key, entry in pairs(prices) do found[key] = { { price = entry[1], available = entry[2] or 1 } } end
   self.env.Auctionator.Database:ProcessScan(found)
+end
+
+function Client:scan(prices)
+  self:startScan(prices)
   self:runTimers()
+end
+
+-- The price Auctionator's selling tab fills in for an item, from its own code.
+-- nil when it has none and uses the vendor price for gear instead.
+function Client:sellingPrice(link)
+  local price
+  local nothing = function() end
+  local tab = setmetatable({
+    itemInfo = { itemLink = link, classId = select(6, self.env.C_Item.GetItemInfoInstant(link)) },
+    MaxButton = { Disable = nothing },
+    SetDuration = nothing, SetQuantity = nothing, DoSearch = nothing, SetEquipmentMultiplier = nothing,
+    UpdateSalesPrice = function(_, found) price = found end,
+  }, { __index = self.env.AuctionatorSaleItemMixin })
+  tab:UpdateForNewItem()
+  return price
 end
 
 -- The table Auctionator will save for this character, as it stands now.

@@ -24,6 +24,9 @@ return function(T)
         equal(API.GetAuctionAgeByItemID("test", 19726), 5)
         equal(API.GetAuctionPriceByItemLink("test", "item:15231::::::::::::1:12730"), 654321)
         assert(#client.env.Auctionator.Database:GetPriceHistory("17010") >= 3, "no history to show a trend")
+        client:openAuctioneer(nil)
+        equal(API.GetAuctionPriceByItemID("test", 2589), 2234567)
+        equal(API.GetAuctionAgeByItemID("test", 17011), 3)
       end
     end)
   end

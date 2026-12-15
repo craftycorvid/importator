@@ -21,23 +21,32 @@ local function Ruleset()
   return "Normal"
 end
 
--- The faction house this character uses, or nil when the data has nothing
--- usable for it. Raises an error for data this version cannot read.
-function ns.PickHouse(data, now)
+-- Where this character trades: region, ruleset and faction. nil in a region
+-- without Blizzard data.
+function ns.Place()
+  local region = REGIONS[GetCurrentRegion()]
+  if region then
+    return region, Ruleset(), (UnitFactionGroup("player"))
+  end
+end
+
+-- The faction's and Blackwater's house for a place, each nil when the data has
+-- nothing usable for it. Raises an error for data this version cannot read.
+function ns.PickHouses(data, region, ruleset, faction, now)
   if data == nil then
     return nil
   end
   if type(data) ~= "table" or data.format ~= FORMAT then
     error("the price data is in a format this version cannot read", 0)
   end
-  local region = REGIONS[GetCurrentRegion()]
-  if not region or data.region ~= region then
+  if data.region ~= region then
     return nil
   end
-  local ruleset, faction = Ruleset(), UnitFactionGroup("player")
+  local found = {}
   for _, house in ipairs(data.houses) do
-    if house.ruleset == ruleset and house.faction == faction and now - house.snapshot <= MAX_AGE then
-      return house
+    if house.ruleset == ruleset and now - house.snapshot <= MAX_AGE then
+      found[house.faction] = found[house.faction] or house
     end
   end
+  return found[faction], found.Blackwater
 end

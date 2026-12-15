@@ -19,6 +19,14 @@ local function Items()
   }
 end
 
+local function BlackwaterItems()
+  return {
+    [2589] = { 2234567, today, "2234567,2300000,34" },
+    [17011] = { 334567, today - 3 }, -- last seen 3 days ago
+    ["15231:12730"] = { 754321, today },
+  }
+end
+
 IMPORTATOR_DATA = {
   format = 1,
   region = "US", -- change to "EU" when playing there
@@ -26,5 +34,6 @@ IMPORTATOR_DATA = {
   houses = {
     { id = 110, ruleset = "PvP", faction = "Alliance", snapshot = time() - 3600, items = Items },
     { id = 113, ruleset = "PvP", faction = "Horde", snapshot = time() - 3600, items = Items },
+    { id = 116, ruleset = "PvP", faction = "Blackwater", snapshot = time() - 3600, items = BlackwaterItems },
   },
 }
